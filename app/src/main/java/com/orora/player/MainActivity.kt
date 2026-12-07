@@ -1,0 +1,2116 @@
+package com.orora.player
+
+import android.app.Activity
+import android.content.Intent
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.util.Log
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.core.content.ContextCompat
+import android.os.Build
+import android.os.SystemClock
+import android.provider.DocumentsContract
+import android.provider.MediaStore
+import android.hardware.SensorManager
+import android.net.Uri
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationVector1D
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Repeat
+import androidx.compose.material.icons.rounded.RepeatOne
+import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material3.BottomSheetDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.activity.compose.BackHandler
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.FloatState
+import androidx.compose.runtime.MutableFloatState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.LifecycleOwner
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.random.Random
+import java.io.File
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        // Edge-to-edge: the deep black stage bleeds under the system bars (M3 + API 35).
+        enableEdgeToEdge()
+        super.onCreate(savedInstanceState)
+        // Issue 6: system bars are ALWAYS dark — no light/white nav bar clashing
+        // with the black stage. Re-asserted whenever bars show/hide below.
+        WindowInsetsControllerCompat(window, window.decorView).apply {
+            isAppearanceLightStatusBars = false
+            isAppearanceLightNavigationBars = false
+        }
+        // Issue 7b: ask for notification permission once at startup (result ignored —
+        // the media session works regardless; the notification just may not show).
+        if (Build.VERSION.SDK_INT >= 33) {
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 4711)
+        }
+        setContent { OroraApp() }
+    }
+}
+
+private const val BAND_COUNT = 25
+private const val FFT_SIZE = 2048
+private const val MIN_HZ: Float = 20f
+private const val MAX_HZ: Float = 20000f
+// Round-6 E7: the dead NORM_MAGNITUDE constant is removed — the only
+// normalization is norm = FFT_SIZE * refAmp (desktop Spectrum.swift:279).
+
+// Shared tokens (docs/redesign-options.md — black stage + tonal dark greys).
+// macOS fidelity (REPORT.md §0): card surface = the macOS panel #101216 (was
+// #12141A — too light); primary text = #E8EDF5 (macOS Sidebar.swift:91).
+private val Surface = Color(0xFF101216)
+private val CardBorder = Color(0xFF23262C)
+private val TextPrimary = Color(0xFFE8EDF5)
+private val TextMuted = Color(0xFF8A94A8) // C6: macOS muted text (REPORT §0)
+// macOS faint/meta color #5A6478 (REPORT §0 — durations/counts/headers).
+// Replaces the WCAG-lifted #7A8699 per the fidelity reference; the darker
+// sheet bg (#08090B) restores most of the contrast.
+private val TextFaint = Color(0xFF5A6478)
+// macOS sidebar bg: panel@50% over black = #08090B (sheet panels).
+private val SheetPanel = Color(0xFF08090B)
+
+/** Round-6 override 6 (Orora Player): FIXED HEAD TRUNCATION — keep as many leading
+ *  characters as fit the window, then a single trailing ellipsis (the most
+ *  important info is at the START of a song title). Code-point safe: cuts on
+ *  character boundaries so emoji (surrogate pairs) are never split mid-glyph.
+ *  The char budget is the FIRST-FRAME fallback; the width-aware variant below
+ *  takes over once the title's pixel width is measured. Replaces the round-5
+ *  middle-ellipsis everywhere AND the round-5 portrait marquee (Orora Player does
+ *  not like the scrolling title) — card, pill, and queue rows all use this. */
+internal fun headEllipsis(text: String, maxChars: Int): String {
+    if (text.codePointCount(0, text.length) <= maxChars) return text
+    val end = text.offsetByCodePoints(0, maxOf(1, maxChars - 1))
+    return text.substring(0, end) + "…"
+}
+
+/** Round-6 override 6: WIDTH-aware head truncation. Compose 1.6.8 has no
+ *  TextMeasurer and no new dependencies are allowed, so this measures leading
+ *  candidates with the framework android.text.TextPaint (the SAME conservative
+ *  letterSpacing-aware measurer as the round-3 fix — kept per spec) and
+ *  binary-searches the largest leading budget that fits the available pixel
+ *  width INCLUDING the ellipsis. Result: no overflow, no double-ellipsis,
+ *  emoji-safe. Falls back to the char-budget helper until width is known (>0). */
+@Composable
+internal fun rememberWidthHeadEllipsis(style: TextStyle): (String, Float) -> String {
+    val paint = rememberTitlePaint(style)
+    // Named val (NOT a bare trailing lambda — Kotlin would parse it as a
+    // second trailing lambda of the apply{} call above).
+    return remember(paint) {
+        val measure: (String, Float) -> String =
+            { text, maxWidthPx -> headEllipsisWidth(text, paint, maxWidthPx) }
+        measure
+    }
+}
+
+/** Shared conservative TextPaint measurement: letterSpacing-aware (round-3
+ *  issue 1) and mapped to the typeface Compose actually renders. It
+ *  OVERESTIMATES Compose's layout width — safe for truncation (never
+ *  overflows) and for marquee crop detection (worst case: a title that
+ *  just-barely fits scrolls anyway, which is harmless). */
+@Composable
+private fun rememberTitlePaint(style: TextStyle): android.text.TextPaint {
+    val density = LocalDensity.current
+    return remember(style, density) {
+        android.text.TextPaint().apply {
+            textSize = style.fontSize.value * density.density
+            val fw = style.fontWeight ?: FontWeight.Medium
+            // Round-3 issue 1: measure with the typeface Compose ACTUALLY
+            // renders. The platform font mapping is "sans-serif-medium" for
+            // weight 500-600 (a real medium face — NOT synthetic bold; bold
+            // is wider and skews the binary search), real bold for 700+,
+            // normal otherwise.
+            val tf = when {
+                fw >= FontWeight.Bold ->
+                    android.graphics.Typeface.create(android.graphics.Typeface.SANS_SERIF, android.graphics.Typeface.BOLD)
+                fw >= FontWeight.Medium ->
+                    android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+                else -> android.graphics.Typeface.SANS_SERIF
+            } ?: android.graphics.Typeface.SANS_SERIF
+            typeface = tf
+            isFakeBoldText = false
+            isAntiAlias = true
+            // Round-3 issue 1: M3 styles carry letterSpacing (titleMedium
+            // 0.15sp, bodyMedium 0.25sp) that the old measurer ignored, so
+            // measureText UNDERestimated Compose's real width, the candidate
+            // overflowed the Box, and TextOverflow.Ellipsis fired as a
+            // backstop → double ellipsis + mangled extension. android
+            // TextPaint wants an EM RATIO: styleSpacing(sp)/fontSize(sp).
+            val sizeSp = style.fontSize.value
+            letterSpacing = if (sizeSp > 0f) style.letterSpacing.value / sizeSp else 0f
+        }
+    }
+}
+
+/** Round-6 override 6: width-aware HEAD truncation core — same conservative
+ *  letterSpacing-aware TextPaint and ~5% slack as the old middle-ellipsis path
+ *  (round-3 issue 1), but the candidate keeps the LEADING characters and
+ *  appends a single ellipsis. Binary-searches the largest leading budget that
+ *  fits; emoji-safe; the candidate always fits so the Ellipsis backstop can
+ *  never fire (no double '…' on rendered pixels). */
+private fun headEllipsisWidth(text: String, paint: android.text.TextPaint, maxWidthPx: Float): String {
+    val limit = maxWidthPx * 0.95f
+    if (paint.measureText(text) <= limit) return text
+    val ell = "…"
+    if (limit <= paint.measureText(ell)) return ell
+    val totalCps = text.codePointCount(0, text.length)
+    fun candidate(budgetCps: Int): String {
+        val end = text.offsetByCodePoints(0, minOf(maxOf(1, budgetCps), totalCps))
+        return text.substring(0, end) + ell
+    }
+    var lo = 1; var hi = totalCps - 1; var best = 1
+    while (lo <= hi) {
+        val mid = (lo + hi) / 2
+        if (paint.measureText(candidate(mid)) <= limit) { best = mid; lo = mid + 1 } else hi = mid - 1
+    }
+    return candidate(best)
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun OroraApp() {
+    val context = LocalContext.current
+    val config = LocalConfiguration.current
+    val landscape = config.screenWidthDp > config.screenHeightDp
+    val graph = remember { AudioGraph(context) }
+    val scope = rememberCoroutineScope()
+    var settings by remember { mutableStateOf(Settings(context)) }
+    // Settings properties read live from prefs; re-reading into a fresh instance is the
+    // recomposition trigger after a mutation.
+    fun refreshSettings() { settings = Settings(context) }
+    fun mutateSettings(block: (Settings) -> Unit) { val s = Settings(context); block(s); settings = s }
+
+    var trackName by remember { mutableStateOf("No song loaded") }
+    var isPlaying by remember { mutableStateOf(false) }
+    var progressSecs by remember { mutableStateOf(0f) }
+    var durationSecs by remember { mutableStateOf(0f) }
+    var snackMsg by remember { mutableStateOf<String?>(null) }
+    // R4: ONE emerging-sheet surface for queue + options — a custom panel that
+    // slides out from UNDER the seek-bar window (Z: spectrum < sheet < card),
+    // two detents (midway ≈50%, full leaving a top sliver where the pushed
+    // spectrum's bottom stays visible), spring snaps, pull-down-to-close.
+    // sheetProgress: 0 closed · 0.5 midway · 1 full. sheetKind: 0 none · 1 queue · 2 options.
+    var sheetKind by remember { mutableIntStateOf(0) }
+    val sheetProgress = remember { Animatable(0f) }
+    // Root-space Y of the sheet's TOP edge — published from progress so the
+    // spectrum's push/fall reaction is coupled to the ACTUAL sheet position.
+    val sheetTopPx = remember { mutableFloatStateOf(Float.MAX_VALUE) }
+    val rootHPx = remember { mutableFloatStateOf(0f) }
+    var controlsVisible by remember { mutableStateOf(true) }
+    // Round-6 E2: root-space Y of the portrait card's TOP edge plus a few-dp
+    // overlap — the spectrum baseline anchors to it so the visualizer sits just
+    // above the seek-bar window (portrait only; landscape stays bottom-anchored).
+    val seekTopPx = remember { mutableFloatStateOf(Float.MAX_VALUE) }
+    // R4-critic item 1: root-space Y of the docked card's TOP edge and of the
+    // nav-bar TOP edge, published from the card's positioning callback (the
+    // card Column is inset-padded, so its bottom IS the nav-bar top). The
+    // emerging sheet uses both to keep its content clear of the floating card
+    // (MID detent) and out of the system nav-bar strip.
+    val cardTopPx = remember { mutableFloatStateOf(Float.MAX_VALUE) }
+    val navTopPx = remember { mutableFloatStateOf(Float.MAX_VALUE) }
+    // Landscape hides the system bars and docks a different (pill) card that
+    // publishes no anchors — reset them so the sheet's dynamic padding stays
+    // inert there (the portrait values would otherwise be stale).
+    LaunchedEffect(landscape) {
+        if (landscape) { cardTopPx.floatValue = Float.MAX_VALUE; navTopPx.floatValue = Float.MAX_VALUE }
+    }
+    // A4: NEGATIVE overlap — the baseline (and the flat idle peak caps lying on
+    // it) sit fully ABOVE the card's top edge, so the bottom line of the peak
+    // caps is ALWAYS visible, even with nothing playing (old +6dp hid them
+    // behind the card top).
+    val seekOverlapPx = with(LocalDensity.current) { (-14).dp.toPx() }
+
+    // Issue 2: playback loads run async on Dispatchers.IO; taps during that window
+    // must NOT hit graph.resume() on the OLD track. isLoading gates togglePlay and a
+    // generation token makes stale loads harmless even if they finish late.
+    var isLoading by remember { mutableStateOf(false) }
+    var loadJob by remember { mutableStateOf<Job?>(null) }
+    // C5: background decode of the NEXT track while the current plays.
+    var preloadJob by remember { mutableStateOf<Job?>(null) }
+    val loadToken = remember { mutableIntStateOf(0) }
+    // Round-3 issue 4: embedded ID3v2 (title, artist?) of the CURRENT track,
+    // parsed at load time. The service/notification prefers these over the
+    // filename heuristic; null → fall back to 'Title - Artist' split.
+    var loadedTags by remember { mutableStateOf<Pair<String, String?>?>(null) }
+
+    // Library (MediaStore scan) vs active queue (library or a playlist).
+    var library by remember { mutableStateOf<List<Track>>(emptyList()) }
+    var queue by remember { mutableStateOf<List<Track>>(emptyList()) }
+    var queueSource by remember { mutableStateOf("Library") }
+    var currentIndex by remember { mutableIntStateOf(-1) }
+    val playlistStore = remember { PlaylistStore(context) }
+    var playlistsVersion by remember { mutableIntStateOf(0) }
+
+    // Issue 8: the MediaStore query runs on Dispatchers.IO — never on main inside
+    // LaunchedEffect (it could block the first frame on large libraries).
+    // Round-5 change 5: the scan ALSO walks every user-chosen SAF folder tree
+    // (DocumentsContract), merged with the MediaStore results (name-deduped,
+    // MediaStore wins). SAF runs inside runCatching so a revoked grant or a
+    // vanished folder can never break the library scan.
+    fun scanLibrary() {
+        scope.launch {
+            val list = withContext(Dispatchers.IO) {
+                val out = ArrayList<Track>()
+                val seen = HashSet<String>()
+                val failed = ArrayList<String>()
+                val proj = arrayOf(MediaStore.Audio.Media.DISPLAY_NAME, MediaStore.Audio.Media._ID,
+                    MediaStore.Audio.Media.ARTIST, MediaStore.Audio.Media.DURATION)
+                context.contentResolver.query(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, proj, null, null, MediaStore.Audio.Media.TITLE + " ASC")?.use { c ->
+                    val nameIdx = c.getColumnIndexOrThrow(MediaStore.Audio.Media.DISPLAY_NAME)
+                    val idIdx = c.getColumnIndexOrThrow(MediaStore.Audio.Media._ID)
+                    val artistIdx = c.getColumnIndex(MediaStore.Audio.Media.ARTIST)
+                    val durIdx = c.getColumnIndex(MediaStore.Audio.Media.DURATION)
+                    while (c.moveToNext()) {
+                        val name = c.getString(nameIdx) ?: continue
+                        val id = c.getLong(idIdx)
+                        val uri = android.content.ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id)
+                        // C6: artist + duration feed the macOS-style queue row;
+                        // MediaStore reports "<unknown>"/0 for tagless files —
+                        // normalize both to null so the row hides/placeholder.
+                        val artist = if (artistIdx >= 0) c.getString(artistIdx)?.takeIf { it.isNotBlank() && !it.equals("<unknown>", true) } else null
+                        val dur = if (durIdx >= 0) c.getLong(durIdx).takeIf { it > 0 } else null
+                        seen.add(name.lowercase())
+                        out.add(Track(id, name, uri, artist, dur))
+                    }
+                }
+                for (f in Settings(context).folders) {
+                    runCatching { scanSafTree(context, Uri.parse(f.uri), null, out, seen, 0) }
+                        .onFailure {
+                            failed.add(f.label)
+                            Log.w("Orora", "SAF folder scan failed for ${f.label}", it)
+                        }
+                }
+                out to failed
+            }
+            library = list.first
+            // Keep the active queue in sync unless the user is playing a playlist.
+            if (queueSource == "Library") queue = list.first
+            // Item 17: a folder whose persisted grant died must NOT silently
+            // look like an empty library — tell the user to reconnect it.
+            if (list.second.isNotEmpty()) {
+                snackMsg = "Folder access revoked — reconnect “${list.second.joinToString("”, “")}” in Folders"
+            }
+            Log.d("Orora", "scanLibrary found ${list.first.size} tracks")
+        }
+    }
+
+    // Item 8 (feedback round 7): the queue sheet owns three tabs (queue,
+    // playlists, folders); the parent tracks the index so the ⋮ control can
+    // close the sheet while the folder window is up (item 6).
+    var libraryTab by remember { mutableIntStateOf(0) }
+    // Item 16 (feedback round 7): cold-start splash gate — one remember, flipped
+    // off by OroraSplash's onFinished after the drop/morph exit completes.
+    var splashVisible by remember { mutableStateOf(true) }
+    // Items 3/4 (feedback round 7): ONE close path for every surface — drag
+    // drop, ⋮ re-press, and BACK all animate to 0 with the sheet's spring so
+    // the close physics are identical no matter who asked.
+    // Non-animating reset used by drag releases and the AnimatedContent close.
+    val resetSheet = {
+        sheetKind = 0
+        sheetTopPx.floatValue = Float.MAX_VALUE
+    }
+    val closeSheet = {
+        scope.launch {
+            sheetProgress.animateTo(0f, spring(stiffness = 1100f, dampingRatio = 0.86f))
+            resetSheet()
+        }
+    }
+    // Item 4 (feedback round 7): BACK pops exactly one level — whatever sheet
+    // view is up (queue / playlists / folders / themes) closes to the home
+    // player with the same spring physics as a pull-down.
+    BackHandler(enabled = sheetKind != 0) { closeSheet() }
+
+    // SAF tree picker: persistable read grant + folder stored in Settings + rescan.
+    val treePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri: Uri? ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        runCatching { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+        // Item 17: verify the grant actually persisted — if the provider refused
+        // (some MIUI SAF paths do), the folder will read empty after relaunch
+        // and the user deserves to know NOW instead of at next launch.
+        val persisted = context.contentResolver.persistedUriPermissions.any { it.uri == uri }
+        val seg = uri.lastPathSegment ?: "Folder"
+        val label = seg.substringAfterLast('/').substringAfter(':', "").ifEmpty { seg }
+        val s = Settings(context)
+        s.addFolder(SafFolder(uri.toString(), label))
+        refreshSettings()
+        scanLibrary()
+        snackMsg = if (persisted) "Added folder “$label”"
+                   else "Added folder “$label” — grant not persisted; re-pick if library stays empty"
+    }
+
+    val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) scanLibrary() else snackMsg = "Audio permission needed to scan your Music folder"
+    }
+    LaunchedEffect(Unit) {
+        // Issue 14: one-time cleanup of legacy playback temp files (each old import
+        // leaked an orora_track*.mp3 in the cache dir). New loads delete their own
+        // temp file as soon as decoding completes.
+        withContext(Dispatchers.IO) {
+            context.cacheDir.listFiles { f -> f.name.startsWith("orora_track") && f.name.endsWith(".mp3") }
+                ?.forEach { it.delete() }
+        }
+        // Item 17 (feedback round 7): READ_MEDIA_AUDIO only exists on API 33+.
+        // On older devices checkSelfPermission returns DENIED for the unknown
+        // permission, and that used to SKIP the whole scan — including the
+        // persisted SAF trees — which is the "folder connected but no music
+        // after relaunch" bug. The MediaStore query is self-guarding (empty
+        // cursor without a grant) and SAF trees ride persisted grants, so the
+        // scan always runs; the runtime prompt fires only where the permission
+        // actually exists for this SDK level, and only until it is granted.
+        scanLibrary()
+        val audioPerm = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO
+                        else Manifest.permission.READ_EXTERNAL_STORAGE
+        if (ContextCompat.checkSelfPermission(context, audioPerm) != PackageManager.PERMISSION_GRANTED) {
+            permLauncher.launch(audioPerm)
+        }
+    }
+
+    // Shared load pipeline (issues 2 + 14): copy bytes → temp file → decode → play,
+    // all off the main thread; temp file deleted immediately after decode (samples
+    // live in memory from then on); generation token guards against stale loads.
+    fun loadAndPlay(uri: Uri, token: Int, onReady: () -> Unit) {
+        loadJob?.cancel()
+        isLoading = true
+        // Round-2 issue 12: reset the time row the MOMENT a new load begins —
+        // the outgoing track's duration/position must not linger while decoding
+        // (and the slider is disabled below until the new track is ready).
+        progressSecs = 0f
+        durationSecs = 0f
+        // Round-3 issue 4: clear stale tags so the service never shows the
+        // OUTGOING track's ID3 while the new one decodes.
+        loadedTags = null
+        loadJob = scope.launch {
+            try {
+                var tags: Id3Tags? = null
+                withContext(Dispatchers.IO) {
+                    val bytes = context.contentResolver.openInputStream(uri)?.readBytes() ?: throw java.io.IOException("File unavailable")
+                    val temp = File.createTempFile("orora_track", ".mp3")
+                    try {
+                        temp.writeBytes(bytes)
+                        if (token == loadToken.intValue) { graph.stop(); graph.loadTrack(temp); graph.play(temp); tags = Id3Tags.parse(temp) }
+                    } finally {
+                        temp.delete()   // decode done — never leak playback temp files
+                    }
+                }
+                if (token != loadToken.intValue) return@launch   // superseded by a newer tap
+                // Round-3 issue 4: prefer embedded ID3v2 tags for lock-screen /
+                // notification metadata; null falls back to the filename heuristic.
+                loadedTags = tags?.let { t ->
+                    val title = t.title?.trim()?.takeIf { it.isNotEmpty() }
+                    title?.let { it to t.artist?.trim()?.takeIf { a -> a.isNotEmpty() } }
+                }
+                onReady()
+                PlaybackService.start(context)
+            } catch (e: Exception) {
+                if (token == loadToken.intValue) { Log.e("Orora", "load failed", e); snackMsg = "Could not load track: ${e.message ?: e::class.simpleName}"; isPlaying = false }
+            } finally {
+                if (token == loadToken.intValue) isLoading = false
+            }
+        }
+    }
+
+    // ── Playback core helpers (C5 preload + C6 tags; declared before filePicker
+    //    because Kotlin local functions must precede their use sites) ──
+    fun displayTags(t: Id3Tags?): Pair<String, String?>? = t?.let {
+        val title = it.title?.trim()?.takeIf { s -> s.isNotEmpty() }
+        title?.let { ti -> ti to it.artist?.trim()?.takeIf { a -> a.isNotEmpty() } }
+    }
+
+    // C5: decode the NEXT track in the background while the current plays, so
+    // the upcoming switch installs from the cache instead of waiting on
+    // MediaCodec (measured before: cold switch = 5.0–5.6 s tap→first sample).
+    // Sequential + repeat-all only — with shuffle the next track is random, so
+    // a preload can never hit (slot cleared to free the heap).
+    fun schedulePreload() {
+        val list = queue
+        if (list.isEmpty() || list.size <= 1 || settings.shuffle || currentIndex < 0) { graph.clearPreload(); return }
+        val next = when {
+            currentIndex + 1 < list.size -> list[currentIndex + 1]
+            settings.repeatMode == RepeatMode.ALL -> list[0]
+            else -> { graph.clearPreload(); return }
+        }
+        preloadJob?.cancel()
+        preloadJob = scope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    val bytes = context.contentResolver.openInputStream(next.uri)?.readBytes() ?: return@withContext
+                    val temp = File.createTempFile("orora_pre", ".mp3")
+                    try { temp.writeBytes(bytes); graph.preparePreload(temp, next.name) }
+                    finally { temp.delete() }
+                }
+            }
+        }
+    }
+
+    // Import a file via SAF and play it (also appended to the active queue).
+    val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        val token = ++loadToken.intValue
+        loadAndPlay(uri, token) {
+            val name = uri.lastPathSegment?.substringAfterLast('/') ?: "song"
+            val track = Track(uri.toString().hashCode().toLong(), name, uri)
+            queue = queue + track
+            currentIndex = queue.size - 1
+            trackName = name
+            durationSecs = graph.durationSecs.toFloat(); progressSecs = 0f
+            isPlaying = true
+            schedulePreload()
+        }
+    }
+
+    fun playTrack(index: Int) {
+        val list = queue
+        if (index !in list.indices) return
+        val track = list[index]
+        Log.d("OroraLatency", "track tap t=${SystemClock.elapsedRealtime()} idx=$index")
+        val token = ++loadToken.intValue
+        // C5 fast path: a preloaded track installs with NO decode wait — the
+        // token bump above retires any in-flight cold load (its completion is
+        // token-guarded), and playPreloaded restarts the writer from 0.
+        if (graph.playPreloaded(track.name)) {
+            loadJob?.cancel(); isLoading = false
+            currentIndex = index
+            trackName = track.name
+            durationSecs = graph.durationSecs.toFloat(); progressSecs = 0f
+            loadedTags = displayTags(graph.takePreloadTags())
+            isPlaying = true
+            PlaybackService.start(context)
+            schedulePreload()
+            return
+        }
+        loadAndPlay(track.uri, token) {
+            currentIndex = index
+            trackName = track.name
+            durationSecs = graph.durationSecs.toFloat(); progressSecs = 0f
+            isPlaying = true
+            schedulePreload()
+        }
+    }
+
+    // Spotify semantics (desktop handoff §5 + Wave 6): next does NOTHING at the queue
+    // end unless repeat-all; shuffle picks a random other track. Previous restarts the
+    // current song after ~3s of play, else steps back — never wraps to the end.
+    fun autoAdvance() {
+        val list = queue; if (list.isEmpty()) return
+        val next = when {
+            settings.shuffle && list.size > 1 -> generateSequence { Random.nextInt(list.size) }.first { it != currentIndex }
+            currentIndex + 1 < list.size -> currentIndex + 1
+            settings.repeatMode == RepeatMode.ALL -> 0
+            else -> {
+                // Round-2 issue 2: queue drained, repeat off — stop the foreground
+                // service so no 'Paused' notification with live controls outlives
+                // the dead player. Repeat-one/all never reach this branch.
+                PlaybackService.stop(context)
+                return
+            }
+        }
+        playTrack(next)
+    }
+
+    fun playPrev() {
+        val list = queue; if (list.isEmpty() || currentIndex < 0) return
+        if (progressSecs > 3f) { graph.seekTo(0.0); progressSecs = 0f; return }
+        playTrack(maxOf(currentIndex - 1, 0))
+    }
+
+    fun togglePlay() {
+        Log.d("OroraLatency", "toggle tap t=${SystemClock.elapsedRealtime()} playing=$isPlaying")
+        if (isLoading) return   // issue 2: ignore taps during the async load window
+        if (isPlaying) { graph.pause(); isPlaying = false; PlaybackService.refresh(); return }
+        if (graph.activeDecoded() == null) {
+            // Nothing loaded: play doubles as the import affordance.
+            if (queue.isNotEmpty()) playTrack(maxOf(currentIndex, 0)) else filePicker.launch("audio/*")
+        } else { graph.resume(); isPlaying = true; PlaybackService.start(context); PlaybackService.refresh() }
+    }
+
+    fun playPlaylist(entry: PlaylistStore.PlaylistEntry) {
+        val tracks = entry.trackIds.mapNotNull { id -> library.firstOrNull { it.id == id } }
+        if (tracks.isEmpty()) { snackMsg = "Playlist “${entry.name}” has no available tracks"; return }
+        queue = tracks; queueSource = entry.name; currentIndex = -1
+        playTrack(0)
+    }
+
+    // Natural end: wall-clock position reached the duration — detect it here.
+    // Repeat-one replays; otherwise auto-advance (which stops the foreground
+    // service when the queue is exhausted and repeat is off — round-2 issue 2).
+    LaunchedEffect(graph) {
+        // Round-2 issue 2: backstop — if the stream itself reports the end, stop
+        // the service when repeat is off so a dead player never leaves a
+        // 'Paused' notification with live controls behind.
+        graph.onFinished = {
+            isPlaying = false
+            if (settings.repeatMode == RepeatMode.OFF) PlaybackService.stop(context) else PlaybackService.refresh()
+        }
+        // Issue 7a: audio-focus losses pause playback through the graph; mirror it here.
+        graph.onFocusPaused = { isPlaying = false; PlaybackService.refresh() }
+        // Round-3 issue 3: a transient-loss pause auto-resumes inside the graph on
+        // GAIN — resync the UI (turntable, times, Play button) and the service,
+        // mirroring the onFocusPaused path.
+        graph.onFocusResumed = { isPlaying = true; PlaybackService.start(context); PlaybackService.refresh() }
+        while (isActive) {
+            val decoded = graph.activeDecoded() != null
+            // Round-3 issue 2: gate the progress write on !isLoading — during the
+            // load window the OLD track is still decoded and the poll would keep
+            // writing its position (then freeze stale when decoded goes null).
+            // Times stay 0:00/0:00 and the turntable holds still until onReady.
+            if (isLoading) {
+                delay(120L)
+            } else if (decoded && isPlaying) {
+                progressSecs = graph.currentTimeSecs.toFloat()
+                val dur = graph.durationSecs
+                if (dur > 0 && progressSecs >= dur - 0.05) {
+                    graph.finishTrack(); isPlaying = false; PlaybackService.refresh()
+                    if (settings.repeatMode == RepeatMode.ONE) { graph.play(); isPlaying = true }
+                    else autoAdvance()
+                }
+                delay(120L)
+            } else if (decoded) {
+                delay(400L)   // paused: position is static — poll rarely
+            } else {
+                delay(1500L)  // round-2 issue 11: nothing decoded — skip the 120ms poll
+            }
+        }
+    }
+    LaunchedEffect(snackMsg) { if (snackMsg != null) { delay(3000L); snackMsg = null } }
+
+    // Issue 7b: bind the notification/media-session controller while the UI lives.
+    DisposableEffect(graph) {
+        val ctrl = object : PlaybackService.PlaybackController {
+            override fun onPlayPause() { togglePlay() }
+            override fun onNext() { autoAdvance() }
+            override fun onPrev() { playPrev() }
+            override fun onStop() { graph.stop(); isPlaying = false; PlaybackService.stop(context) }
+            override fun trackTitle() = trackName
+            override fun isPlaying() = isPlaying
+            // Round-2 issue 3: real position/duration so the service's ~1Hz
+            // PlaybackState refresh carries live values into the notification
+            // and the MediaSession transport metadata.
+            override fun positionMs(): Long = (graph.currentTimeSecs * 1000).toLong()
+            override fun durationMs(): Long = (graph.durationSecs * 1000).toLong()
+            // Round-3 issue 4: expose the parsed ID3v2 tags of the current
+            // track so notification + MediaSession metadata prefer them.
+            override fun trackTags() = loadedTags
+        }
+        PlaybackService.controller = ctrl
+        onDispose { if (PlaybackService.controller === ctrl) PlaybackService.controller = null }
+    }
+    // Keep the notification in sync with playback state changes.
+    LaunchedEffect(isPlaying, trackName) {
+        // C5 latency probe: runs after the composition that shows the new state.
+        Log.d("OroraLatency", "ui-state t=${SystemClock.elapsedRealtime()} playing=$isPlaying")
+        if (graph.activeDecoded() != null) PlaybackService.refresh()
+    }
+
+    // Real gyro: y-tilt normalized to [-1, 1]; nudges the tonearm only (Turntable).
+    // Issue 12: the FloatState is passed through WITHOUT being read here — the sensor
+    // writes invalidate only the Turntable canvas draw scope, never this composition.
+    // Round-2 issue 11: register ONLY while the Activity is STARTED (lifecycle
+    // observer; was: alive for the whole composition, even backgrounded) and
+    // low-pass the raw tilt (tilt += 0.15·(raw−tilt)) so the arm doesn't twitch.
+    val gyroTilt = remember { mutableFloatStateOf(0f) }
+    DisposableEffect(Unit) {
+        val sm = context.getSystemService(android.content.Context.SENSOR_SERVICE) as? SensorManager
+        val sensor = sm?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
+        val owner = generateSequence<android.content.Context>(context) {
+            (it as? android.content.ContextWrapper)?.baseContext
+        }.firstOrNull { it is LifecycleOwner } as? LifecycleOwner
+        val lowpass = floatArrayOf(0f)
+        val listener = object : SensorEventListener {
+            override fun onSensorChanged(e: SensorEvent) {
+                // X axis = roll in portrait (values[0]); Y is the gravity axis
+                // upright and barely moves when the phone tilts left/right.
+                val raw = (e.values[0] / 9.81f).coerceIn(-1f, 1f)
+                lowpass[0] += 0.15f * (raw - lowpass[0])
+                gyroTilt.floatValue = lowpass[0]
+            }
+            override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
+        }
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_START ->
+                    if (sm != null && sensor != null) sm.registerListener(listener, sensor, SensorManager.SENSOR_DELAY_UI)
+                Lifecycle.Event.ON_STOP -> sm?.unregisterListener(listener)
+                else -> {}
+            }
+        }
+        owner?.lifecycle?.addObserver(observer)
+        // Already STARTED at composition time → register immediately.
+        if (owner?.lifecycle?.currentState?.isAtLeast(Lifecycle.State.STARTED) == true &&
+            sm != null && sensor != null) {
+            sm.registerListener(listener, sensor, SensorManager.SENSOR_DELAY_UI)
+        }
+        onDispose {
+            owner?.lifecycle?.removeObserver(observer)
+            sm?.unregisterListener(listener)
+        }
+    }
+
+    // ── Landscape: immersive. System bars hidden, transient-by-swipe (media3 pattern).
+    val view = androidx.compose.ui.platform.LocalView.current
+    LaunchedEffect(landscape) {
+        controlsVisible = true
+        // Unwrap to the hosting Activity for the window insets controller.
+        val window = generateSequence<android.content.Context>(context) { (it as? android.content.ContextWrapper)?.baseContext }
+            .firstOrNull { it is Activity }?.let { (it as Activity).window } ?: return@LaunchedEffect
+        val controller = WindowInsetsControllerCompat(window, view)
+        // Issue 6: bars always render dark glyphs on transparent/black — never light.
+        controller.isAppearanceLightStatusBars = false
+        controller.isAppearanceLightNavigationBars = false
+        if (landscape) {
+            controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            controller.hide(WindowInsetsCompat.Type.systemBars())
+        } else {
+            controller.show(WindowInsetsCompat.Type.systemBars())
+        }
+    }
+    // Controls auto-hide after idle while playing; any tap brings them back.
+    LaunchedEffect(controlsVisible, isPlaying, landscape) {
+        if (landscape && controlsVisible && isPlaying) { delay(4500L); controlsVisible = false }
+    }
+
+    val accent = settings.accentColor
+
+    MaterialTheme(colorScheme = darkColorScheme(
+        primary = accent, onPrimary = Color.Black,
+        background = Color.Black, onBackground = TextPrimary,
+        surface = Surface, onSurface = TextPrimary,
+        surfaceVariant = Color(0xFF1E222B), onSurfaceVariant = TextMuted,
+        outline = Color(0xFF2A2E38),
+    )) {
+        Box(modifier = Modifier.fillMaxSize().background(Color.Black)
+                .rootOpenSheetDrag({ sheetKind != 0 }, rootHPx, navTopPx, sheetProgress, scope,
+                    { sheetKind = 1 }, resetSheet)
+                .onGloballyPositioned { rootHPx.floatValue = it.size.height.toFloat() }) {
+            // The visualizer IS the canvas — full-bleed in both orientations (Experience mode).
+            // Round-6 E2 (portrait): baseline anchored just above the seek-bar window.
+            // Round-6 E3: either sheet opening drives the spectrum's push reaction.
+            SpectrumPanel(graph = graph, settings = settings,
+                sheetActive = sheetKind != 0,
+                sheetTopPx = sheetTopPx,
+                seekTopPx = if (landscape) null else seekTopPx,
+                modifier = Modifier.fillMaxSize())
+
+            // Empty-library hint: one muted line, no dead box, no caption chrome.
+            if (queue.isEmpty() && graph.activeDecoded() == null) {
+                Text(text = "No music yet\nAdd songs from the queue panel",
+                    color = TextFaint, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center,
+                    modifier = Modifier.align(Alignment.Center).padding(horizontal = 32.dp))
+            }
+
+            // Transient feedback pill (top center — never shifts layout).
+            // Round-2 issue 10: slide + fade with fast-out-slow-in easing (was: bare fade).
+            // R4: THE EMERGING SHEET — Z-order: spectrum (behind) < this panel <
+            // the seek-bar card (front, declared later). The card stays fully
+            // visible on top; the sheet slides out from under it. Two detents:
+            // midway (first pull) and full (second pull); the panel's drag strip
+            // closes it with a pull-down.
+            // C6: the play state reaches the queue rows' equalizer without
+            // touching LibrarySheet's compiled signature.
+            CompositionLocalProvider(LocalIsPlaying provides isPlaying) {
+            if (sheetKind != 0) {
+                EmergingSheet(
+                    progress = sheetProgress,
+                    modifier = Modifier.align(Alignment.BottomCenter),
+                    onClosed = { sheetKind = 0; sheetTopPx.floatValue = Float.MAX_VALUE },
+                    sheetTopOut = sheetTopPx,
+                    clearTopPx = cardTopPx,
+                    navTopPx = navTopPx,
+                    rootHPx = rootHPx,
+                    ) {
+                    // C4: queue and options are SIDE-BY-SIDE panels — pressing ⋮
+                    // while the queue is open SLIDES the options in from the right
+                    // (and back), instead of stacking/replacing it.
+                    AnimatedContent(
+                        targetState = sheetKind,
+                        transitionSpec = {
+                            val e = FastOutSlowInEasing
+                            val enter = if (targetState == 2) slideInHorizontally(tween(280, easing = e)) { it } else slideInHorizontally(tween(280, easing = e)) { -it }
+                            val exit = if (initialState == 2) slideOutHorizontally(tween(280, easing = e)) { -it } else slideOutHorizontally(tween(280, easing = e)) { it }
+                            enter togetherWith exit
+                        },
+                        label = "sheet-slide",
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { kind ->
+                        if (kind == 1) {
+                            LibrarySheet(
+                                queue = queue, library = library, queueSource = queueSource, currentIndex = currentIndex,
+                                onPlayTrack = { playTrack(it) },
+                                onShowLibrary = {
+                                    val curId = queue.getOrNull(currentIndex)?.id
+                                    queue = library; queueSource = "Library"
+                                    currentIndex = if (curId != null) library.indexOfFirst { it.id == curId } else -1
+                                },
+                                playlistStore = playlistStore,
+                                playlistsVersion = playlistsVersion,
+                                onPlaylistsChanged = { playlistsVersion++ },
+                                onPlayPlaylist = { playPlaylist(it) },
+                                settings = settings,
+                                onSettingsChanged = { refreshSettings() },
+                                onAddSongs = { filePicker.launch("audio/*") },
+                                onSearchOpen = {
+                                    scope.launch { sheetProgress.animateTo(1f, spring(stiffness = 1100f, dampingRatio = 0.86f)) }
+                                },
+                                onAddFolder = { treePicker.launch(null) },
+                                onRemoveFolder = { uri ->
+                                    Settings(context).removeFolder(uri)
+                                    runCatching { context.contentResolver.releasePersistableUriPermission(Uri.parse(uri), Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+                                    refreshSettings()
+                                    scanLibrary()
+                                    snackMsg = "Folder removed"
+                                },
+                                onRescan = { scanLibrary(); snackMsg = "Rescanning library…" },
+                                selectedTab = libraryTab,
+                                onTabSelected = { libraryTab = it },
+                                onOptionsClose = { closeSheet() },
+                                headerModifier = Modifier.sheetDetentDrag(sheetProgress, rootHPx, scope, resetSheet),
+                            )
+                        } else {
+                            OptionsSheet(
+                                settings = settings,
+                                onSettingsChanged = { refreshSettings() },
+                                onOptionsClose = { closeSheet() },
+                                headerModifier = Modifier.sheetDetentDrag(sheetProgress, rootHPx, scope, resetSheet),
+                            )
+                        }
+                    }
+                }
+            }
+            }
+
+            AnimatedVisibility(visible = snackMsg != null,
+                enter = fadeIn(tween(160)) + slideInVertically(tween(240, easing = FastOutSlowInEasing)) { -it },
+                exit = fadeOut(tween(120)) + slideOutVertically(tween(200, easing = FastOutSlowInEasing)) { -it },
+                modifier = Modifier.align(Alignment.TopCenter)
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+                    .padding(top = 10.dp)) {
+                Text(text = snackMsg ?: "", color = TextPrimary, style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.background(Color(0xFF1E222B), RoundedCornerShape(12.dp)).padding(horizontal = 14.dp, vertical = 8.dp))
+            }
+
+            val onShuffle = { mutateSettings { it.shuffle = !it.shuffle } }
+            val onRepeat = { mutateSettings { it.repeatMode = when (it.repeatMode) {
+                RepeatMode.OFF -> RepeatMode.ALL; RepeatMode.ALL -> RepeatMode.ONE; RepeatMode.ONE -> RepeatMode.OFF } } }
+            // Round-5 change 4 / round-6 override: drag-up on the seek bar ALWAYS
+            // opens the SONG LIST (never the options); the sheet content is
+            // recreated on open, so it always starts on the Queue tab.
+            // R4: FIRST pull-up (drag-up on the seek bar for the song list, ⋮ for
+            // the options) opens the sheet MIDWAY; pulling AGAIN promotes it to
+            // FULL. The panel's own drag strip snaps between detents / closes.
+            val onOpenQueue = {
+                when {
+                    sheetKind == 0 -> { sheetKind = 1; scope.launch { sheetProgress.animateTo(SHEET_MID, spring(stiffness = 1100f, dampingRatio = 0.86f)) } }
+                    sheetKind == 1 -> scope.launch { sheetProgress.animateTo(1f, spring(stiffness = 1100f, dampingRatio = 0.86f)) }
+                    else -> sheetKind = 1
+                }
+                Unit   // explicit: the when mixes Job/Unit branches; the param is () -> Unit
+            }
+            val onOpenOptions = {
+                when {
+                    sheetKind == 0 -> { sheetKind = 2; scope.launch { sheetProgress.animateTo(SHEET_MID, spring(stiffness = 1100f, dampingRatio = 0.86f)) } }
+                    // Item 6 (feedback round 7): ⋮ while themes (or the folder
+                    // tab of the queue sheet) is up behaves like BACK — one press
+                    // closes the window back to the home player.
+                    sheetKind == 2 -> closeSheet()
+                    sheetKind == 1 && libraryTab == 2 -> closeSheet()
+                    else -> sheetKind = 2
+                }
+                Unit   // explicit: the when mixes Job/Unit branches; the param is () -> Unit
+            }
+            // R4-critic item 1: the sheet's REAL drawn top is now published by
+            // EmergingSheet itself (the old rootH*(1-0.92p) approximation
+            // drifted once the panel gained its nav-bar inset padding).
+            // Reset to MAX_VALUE on close (done in onClosed above).
+            val onSeek = { secs: Float -> graph.seekTo(secs.toDouble()); progressSecs = secs }
+
+            // Round-2 issue 10: orientation morph — crossfade + slight scale between
+            // the portrait card and the landscape pill instead of an instant swap.
+            // Both branches fill the screen, so it stays a pure alpha/scale transition;
+            // the tap layer, auto-hide loop, and pill tap-consume are unchanged.
+            AnimatedContent(
+                targetState = landscape,
+                transitionSpec = {
+                    // Item 14 (feedback round 7): the orientation morph reads as
+                    // the transport window EXPANDING into landscape / CONTRACTING
+                    // back into portrait — slower, single eased tween pair, no
+                    // 200ms crossfade snap.
+                    val enter = fadeIn(tween(260, easing = FastOutSlowInEasing)) +
+                        scaleIn(tween(400, easing = FastOutSlowInEasing), initialScale = 0.94f)
+                    val exit = fadeOut(tween(160, easing = FastOutSlowInEasing)) +
+                        scaleOut(tween(340, easing = FastOutSlowInEasing), targetScale = 0.94f)
+                    enter togetherWith exit
+                },
+                label = "orientation-morph",
+                modifier = Modifier.fillMaxSize(),
+            ) { isLand ->
+                Box(modifier = Modifier.fillMaxSize()) {
+                    if (isLand) {
+                        // Tap anywhere toggles the transient control pill —
+                        // DISABLED while the sheet is open so the sheet's own
+                        // gestures (drag strip, list scrolling) own the touches.
+                        if (sheetKind == 0) {
+                            Box(modifier = Modifier.fillMaxSize().pointerInput(Unit) {
+                                detectTapGestures { controlsVisible = !controlsVisible }
+                            })
+                        }
+                        // Item 10 (feedback round 7): the round-3 chevron hint is
+                        // GONE in landscape — the downward collapse animation of
+                        // the pill itself is the affordance that a transport
+                        // window hides below, and a stray arrow read as a play
+                        // control. The pill slides down + fades when the sheet
+                        // opens (item 11) so it never eats space over the sheet.
+                        AnimatedVisibility(visible = controlsVisible && sheetKind == 0,
+                            enter = fadeIn(tween(180)) + slideInVertically(tween(280, easing = FastOutSlowInEasing)) { it },
+                            exit = fadeOut(tween(140)) + slideOutVertically(tween(240, easing = FastOutSlowInEasing)) { it },
+                            modifier = Modifier.align(Alignment.BottomCenter)
+                                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
+                                .padding(horizontal = 16.dp, vertical = 10.dp)) {
+                            ControlPill(landscape = true, settings = settings, trackName = trackName, isPlaying = isPlaying,
+                                artist = loadedTags?.second,
+                                progressSecs = progressSecs, durationSecs = durationSecs, queue = queue, currentIndex = currentIndex,
+                                gyroTilt = gyroTilt, accent = accent, isLoading = isLoading,
+                                onTogglePlay = { togglePlay() }, onPrev = { playPrev() }, onNext = { autoAdvance() },
+                                onSeek = onSeek, onShuffle = onShuffle, onRepeat = onRepeat,
+                                onOpenQueue = onOpenQueue, onOpenOptions = onOpenOptions)
+                        }
+                    } else {
+                        // Portrait: now-playing card docked at the bottom, insets-aware.
+                        // Round-6 E2: publish the card's TOP edge (root space + a few-dp
+                        // overlap) so the spectrum baseline anchors just above the window.
+                        Column(modifier = Modifier.align(Alignment.BottomCenter)
+                            .then(if (sheetKind != 0) Modifier.sheetDetentDrag(sheetProgress, rootHPx, scope, resetSheet) else Modifier)
+                            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
+                            .onGloballyPositioned {
+                                seekTopPx.floatValue = it.positionInRoot().y.toFloat() + seekOverlapPx
+                                // R4-critic item 1: the card top edge and the
+                                // nav-bar top edge (the callback node sits
+                                // INSIDE the bottom-inset padding, so its
+                                // bottom IS the nav-bar top) — the emerging
+                                // sheet pads its content clear of both.
+                                cardTopPx.floatValue = it.positionInRoot().y.toFloat()
+                                navTopPx.floatValue = it.positionInRoot().y.toFloat() + it.size.height
+                            }) {
+                            ControlPill(landscape = false, settings = settings, trackName = trackName, isPlaying = isPlaying,
+                                artist = loadedTags?.second,
+                                progressSecs = progressSecs, durationSecs = durationSecs, queue = queue, currentIndex = currentIndex,
+                                gyroTilt = gyroTilt, accent = accent, isLoading = isLoading,
+                                onTogglePlay = { togglePlay() }, onPrev = { playPrev() }, onNext = { autoAdvance() },
+                                onSeek = onSeek, onShuffle = onShuffle, onRepeat = onRepeat,
+                                onOpenQueue = onOpenQueue, onOpenOptions = onOpenOptions)
+                        }
+                    }
+                }
+            }
+
+            // R4: the queue/options surfaces moved OUT of ModalBottomSheet into
+            // the custom EmergingSheet panel (declared above the card, so the
+            // seek-bar window stays on top) — see the `if (sheetKind != 0)` block.
+
+            // Item 16 (feedback round 7): the splash rides on top of EVERYTHING
+            // (last child = frontmost): centered record player + wordmark on
+            // #000000 for ~0.5s, then the mark drops and morphs down toward the
+            // card-icon slot while the wordmark fades.
+            OroraSplash(
+                visible = splashVisible,
+                accent = settings.accentColor,
+                onFinished = { splashVisible = false },
+            )
+        }
+    }
+}
+
+/** The floating transport: turntable + title + seek + icon transport row.
+ *  Landscape renders it as a pill over the visualizer; portrait docks it as a card.
+ *  Issue 15: the container consumes taps on its own chrome so landscape taps there
+ *  don't fall through to the full-screen visibility toggler (child buttons keep
+ *  their own click handling). */
+@Composable
+private fun ControlPill(
+    landscape: Boolean, settings: Settings, trackName: String, isPlaying: Boolean,
+    artist: String?,
+    progressSecs: Float, durationSecs: Float, queue: List<Track>, currentIndex: Int,
+    gyroTilt: FloatState, accent: Color, isLoading: Boolean,
+    onTogglePlay: () -> Unit, onPrev: () -> Unit, onNext: () -> Unit,
+    onSeek: (Float) -> Unit, onShuffle: () -> Unit, onRepeat: () -> Unit,
+    onOpenQueue: () -> Unit, onOpenOptions: () -> Unit,
+) {
+    // R4-critic item 3: portrait card top corners 20dp → 14dp (macOS
+    // TransportStrip card: RoundedRectangle(cornerRadius: 14)).
+    val shape = if (landscape) RoundedCornerShape(24.dp) else RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp)
+    // Issue 3: seek dragging is local — the slider shows seekValue while dragging and
+    // commits ONE graph.seekTo (stream position jump on the writer thread — no PCM
+    // rebuild) on release. Progress polling keeps updating underneath but never
+    // fights the drag.
+    var isSeeking by remember { mutableStateOf(false) }
+    var seekValue by remember { mutableStateOf(0f) }
+    // Round-6 override 6 + override 5: the shared seek-bar window content —
+    // head-truncated title (single trailing …, the round-3 measurer stays) with
+    // the single ⋮ overflow control at its TOP-RIGHT next to the song name,
+    // the times row, and the notch + slider with the pull-up detector. Drag-up
+    // ALWAYS opens the song list (Queue tab), never the options. Identical in
+    // both orientations; only the turntable placement differs (round-6 E5).
+    val seekWindowText: @Composable () -> Unit = {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            val titleStyle = MaterialTheme.typography.titleMedium
+                .copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold) // macOS TransportStrip: 14pt semibold
+            val truncateTitle = rememberWidthHeadEllipsis(titleStyle)
+            var titleWidth by remember { mutableStateOf(0f) }
+            var sweepX by remember { mutableFloatStateOf(0f) }  // item 5: horizontal skip accumulator
+            Box(modifier = Modifier.weight(1f).onSizeChanged { titleWidth = it.width.toFloat() }
+                // Item 5 (feedback round 7): horizontal swipe on the SONG NAME
+                // skips tracks — swipe left = next, right = previous. The seek
+                // bar keeps its own drag (separate element), so scrubbing is
+                // untouched; vertical drags still belong to the sheet.
+                .pointerInput(Unit) {
+                    detectHorizontalDragGestures(
+                        onDragEnd = {
+                            if (abs(sweepX) > 56f) { if (sweepX < 0f) onNext() else onPrev() }
+                            sweepX = 0f
+                        },
+                        onDragCancel = { sweepX = 0f },
+                        onHorizontalDrag = { _, dx -> sweepX += dx },
+                    )
+                }) {
+                Text(text = if (titleWidth > 1f) truncateTitle(trackName, titleWidth)
+                             else headEllipsis(trackName, if (landscape) 32 else 40),
+                    color = TextPrimary,
+                    style = titleStyle,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            OverflowDots(onClick = { onOpenOptions() })
+        }
+        // R4-critic item 2: macOS TransportStrip.swift:32-36 — artist caption
+        // under the title (12sp #8A94A8, single line), hidden when the track
+        // carries no artist tag; same width-aware head truncation as the title.
+        val artistLine = artist?.trim()?.takeIf { it.isNotEmpty() }
+        if (artistLine != null) {
+            val artistStyle = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp)
+            val truncateArtist = rememberWidthHeadEllipsis(artistStyle)
+            var artistWidth by remember { mutableStateOf(0f) }
+            Box(modifier = Modifier.fillMaxWidth().onSizeChanged { artistWidth = it.width.toFloat() }) {
+                Text(text = if (artistWidth > 1f) truncateArtist(artistLine, artistWidth)
+                             else headEllipsis(artistLine, 48),
+                    color = TextMuted, style = artistStyle,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        // C1: track counter REMOVED (Orora Player item 2). Times only — mono digits
+        // (macOS family: .monospacedDigit()).
+        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(text = formatTime(progressSecs), color = TextMuted, style = MaterialTheme.typography.labelSmall, fontFamily = FontFamily.Monospace)
+            Spacer(Modifier.weight(1f))
+            Text(text = formatTime(durationSecs), color = TextMuted, style = MaterialTheme.typography.labelSmall, fontFamily = FontFamily.Monospace)
+        }
+        // Round-2 issue 12: slider disabled + dimmed while a track is loading
+        // (times are reset at load START), so a drag can never commit a seek
+        // against a null/stopping graph.
+        // Round-5 change 4 / round-6 override: Ymusic-style pull-up — a vertical
+        // drag > 28dp with dominant-Y movement anywhere on the seek window opens
+        // the song list (Queue tab); horizontal drags still seek exactly as
+        // before (the detector never consumes, the Slider keeps its own drag).
+        // The flat notch above the slider is the visual affordance.
+        val pullThresholdPx = with(LocalDensity.current) { 28.dp.toPx() }
+        Column(modifier = Modifier.fillMaxWidth().pointerInput(pullThresholdPx) {
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false)
+                var totalX = 0f; var totalY = 0f; var fired = false
+                do {
+                    val event = awaitPointerEvent()
+                    val change = event.changes.firstOrNull { it.id == down.id } ?: continue
+                    totalX += change.position.x - change.previousPosition.x
+                    totalY += change.position.y - change.previousPosition.y
+                    if (!fired && totalY < -pullThresholdPx && abs(totalY) > abs(totalX)) {
+                        fired = true
+                        onOpenQueue()
+                    }
+                } while (event.changes.any { it.pressed })
+            }
+        }) {
+            // C2: the notch moved to the card's TOP-CENTER edge (portrait);
+            // this Column keeps owning the drag-up gesture on the seek window.
+            // R4-critic item 4: macOS scrubber (TransportStrip.swift:143-152)
+            // instead of the M3 Slider — 4dp capsule track (#2A2E38 inactive /
+            // accent active), 11dp accent thumb, 22dp vertical touch zone;
+            // drag-to-seek with commit-on-release (same local isSeeking/
+            // seekValue pattern; isLoading keeps it disabled).
+            Scrubber(value = if (isSeeking) seekValue else min(progressSecs, max(1f, durationSecs)),
+                maxValue = max(1f, durationSecs),
+                showThumb = durationSecs > 0f,
+                enabled = durationSecs > 0f && !isLoading,
+                accent = accent,
+                onScrub = { seekValue = it; isSeeking = true },
+                onCommit = { isSeeking = false; onSeek(seekValue) },
+                modifier = Modifier.fillMaxWidth())
+        }
+    }
+
+    Column(modifier = Modifier
+        .fillMaxWidth(if (landscape) 0.92f else 1f)
+        .background(Surface, shape)
+        .border(1.dp, CardBorder, shape)
+        // Issue 15: clickable (not bare detectTapGestures) CONSUMES down/up on the
+        // pill chrome, so the full-screen toggler behind aborts (waitForUpOrCancellation
+        // bails on consumed changes) and taps here can't hide the pill. Child
+        // buttons keep their own click handling — innermost clickable wins.
+        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { /* consume chrome taps (issue 15) */ }
+        // Round-6 E5 (portrait): the card has NO horizontal padding — the wood
+        // plinth panel sits flush with the card edges (continuous card geometry).
+        .padding(horizontal = if (landscape) 16.dp else 0.dp,
+                 vertical = if (landscape) 10.dp else 0.dp)) {
+
+        // Round-6 E5: the turntable plinth panel is the TOP of the now-playing
+        // window in portrait — full-bleed wood, top corners clipped to the
+        // card's 20dp radius, so panel and seek-bar window share one continuous
+        // card geometry (the border between them IS the card border: uniform on
+        // top and left). Landscape keeps the compact 44dp deck beside the text.
+        // Round-3 issue 2: during the load window the transport holds the
+        // loading posture — turntable STILL even though the outgoing audio may
+        // still be winding down (times are already 0:00/0:00).
+        if (landscape) {
+            // Item 12 (feedback round 7): the tile's TOP inset now EQUALS its
+            // LEFT inset — container 16dp + this row's 6dp top pad = 16dp, and
+            // Top alignment keeps the text column flush with the tile top. The
+            // old CenterVertically centered the tile in the pill column, so the
+            // top gap never matched the left gap.
+            Row(modifier = Modifier.padding(top = 6.dp),
+                verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                val trackId = queue.getOrNull(currentIndex)?.id
+                // Item 7: no key() remount — the needle choreography carries the swap.
+                Turntable(isPlaying = isPlaying && !isLoading, accent = accent, gyroTilt = gyroTilt,
+                    trackId = trackId ?: 0L, modifier = Modifier.size(44.dp))
+                Column(modifier = Modifier.weight(1f)) { seekWindowText() }
+            }
+        } else {
+            // C2: the drag notch is now the card's TOP-CENTER edge handle (song-
+            // list-sheet style: 28x4dp, TextMuted@0.3). The 12dp strip keeps the
+            // tile's TOP inset EQUAL to its LEFT inset (B2 — the old CenterVertically
+            // silently pushed the tile down by half the text column's excess height,
+            // so the top gap read ~2x the left gap).
+            Box(modifier = Modifier.fillMaxWidth().height(12.dp), contentAlignment = Alignment.Center) {
+                Box(modifier = Modifier.size(width = 28.dp, height = 4.dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(TextMuted.copy(alpha = 0.3f)))
+            }
+            // R1: the turntable is a SMALL SQUARE tile (76dp) sitting beside the
+            // song name, corners at the macOS-measured 10dp plinth radius with a
+            // 1dp #5E452A stroke on the static frame (fix9 note below).
+            // B3: AnimatedContent swaps the vinyl on track change — the old record
+            // LIFTS/CUES OFF (up + fade), the new one DROPS IN (from below + fade),
+            // and key(id) remounts Turntable so the needle re-cues and the spin
+            // envelope re-arms. ~420ms, purely visual — playback start is never
+            // blocked (the audio graph runs independently of this composition).
+            Row(modifier = Modifier.fillMaxWidth()
+                    .padding(start = 12.dp, end = 12.dp),
+                verticalAlignment = Alignment.Top) {
+                val trackId = queue.getOrNull(currentIndex)?.id
+                // Item 7 (feedback round 7): the record NEVER slides out of the
+                // tile anymore — Turntable keeps its plinth alive and choreographs
+                // the swap with the needle (lift → re-arm → drop), macOS-style.
+                Turntable(isPlaying = isPlaying && !isLoading, accent = accent, gyroTilt = gyroTilt,
+                    trackId = trackId ?: 0L,
+                    modifier = Modifier.size(76.dp)
+                        .border(1.dp, Color(0xFF5E452A), RoundedCornerShape(10.dp))
+                        .clip(RoundedCornerShape(10.dp)))
+                Spacer(Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) { seekWindowText() }
+            }
+        }
+
+        Row(modifier = Modifier.fillMaxWidth()
+                .padding(top = if (landscape) 2.dp else 4.dp, bottom = if (landscape) 0.dp else 10.dp,
+                         start = if (landscape) 0.dp else 12.dp, end = if (landscape) 0.dp else 12.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onShuffle) {
+                // R4-critic item 9: hand-drawn shuffle (REPORT §5) — 2dp-stroke
+                // crossing strands with SOLID triangle arrowheads.
+                ShuffleGlyph(tint = if (settings.shuffle) accent else TextMuted,
+                    modifier = Modifier.size(22.dp))
+            }
+            IconButton(onClick = onPrev) {
+                Icon(Icons.Rounded.SkipPrevious, contentDescription = "Previous", tint = TextPrimary, modifier = Modifier.size(28.dp))
+            }
+            // Single primary action: filled circular play/pause (M3 FAB-scale).
+            // Issue 10: landscape target is 48dp (touch-target minimum) instead of 44.
+            Box(modifier = Modifier.size(if (landscape) 48.dp else 52.dp)
+                .background(accent, CircleShape)
+                .clickable(onClick = onTogglePlay), contentAlignment = Alignment.Center) {
+                Icon(if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, contentDescription = if (isPlaying) "Pause" else "Play",
+                    tint = Color.Black, modifier = Modifier.size(if (landscape) 24.dp else 28.dp))
+            }
+            IconButton(onClick = onNext) {
+                Icon(Icons.Rounded.SkipNext, contentDescription = "Next", tint = TextPrimary, modifier = Modifier.size(28.dp))
+            }
+            IconButton(onClick = onRepeat) {
+                val one = settings.repeatMode == RepeatMode.ONE
+                Icon(if (one) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat, contentDescription = "Repeat",
+                    tint = if (settings.repeatMode != RepeatMode.OFF) accent else TextMuted, modifier = Modifier.size(22.dp))
+            }
+            // Round-5 change 4 / round-6 override 5: the old 'Queue & themes'
+            // button and the three-button strip are GONE — the song list opens by
+            // dragging the seek bar up; themes/folders/more live behind the single
+            // ⋮ overflow control in the seek-bar window's title row.
+        }
+    }
+}
+
+private fun formatTime(secs: Float): String { val m = (secs / 60f).toInt(); val s2 = (secs % 60f).toInt(); return "$m:%02d".format(s2) }
+
+// Round-5 change 3: the RampCache height-gradient brush is GONE — the gradient
+// (cyan→magenta→gold) is superseded by user intent: bars render SOLID in
+// barsColor, floating peak caps in peakColor, floor-resting caps in floorColor.
+// No shader allocation, no cache — three solid drawPath calls per frame.
+
+@Composable
+private fun SpectrumPanel(
+    graph: AudioGraph, settings: Settings,
+    // R4: sheetActive fires the E3 kick impulse when EITHER sheet opens;
+    // sheetTopPx (root-space Y of the sheet's TOP edge, MAX_VALUE when closed)
+    // drives the coupled push/fall: the baseline is rigidly pushed up by the
+    // rising sheet and falls back under gentle gravity on close — playing,
+    // paused and idle alike (floor caps included).
+    sheetActive: Boolean = false,
+    sheetTopPx: FloatState? = null,
+    // Round-6 E2: portrait only — the ROOT-space Y of the now-playing card's
+    // top edge plus a few-dp overlap. The spectrum baseline anchors to it so
+    // the visualizer sits just above the seek-bar window instead of at the
+    // screen bottom. null (landscape) = plain bottom-anchored baseline.
+    seekTopPx: FloatState? = null,
+    modifier: Modifier = Modifier,
+) {
+    // Issue 4: physics arrays are preallocated ONCE and mutated in place; a tick Int
+    // state triggers the canvas redraw. No per-tick Fft/Hann/twiddle/bandEdges work,
+    // no per-tick FloatArray allocation.
+    val bands = remember { FloatArray(BAND_COUNT) }
+    val peaksArr = remember { FloatArray(BAND_COUNT) }
+    var tick by remember { mutableIntStateOf(0) }
+    // Optimization (feedback round 7): lifecycle gate for the physics loop —
+    // backgrounded means a 250ms idle tick instead of a 60fps loop.
+    var active by remember { mutableStateOf(true) }
+    val lifeOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifeOwner) {
+        val obs = LifecycleEventObserver { _, e ->
+            active = e == Lifecycle.Event.ON_START || e == Lifecycle.Event.ON_RESUME
+        }
+        lifeOwner.lifecycle.addObserver(obs)
+        active = lifeOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+        onDispose { lifeOwner.lifecycle.removeObserver(obs) }
+    }
+    // Physics state (persists across frames), mirroring Swift SpectrumAnalyzer: band values
+    // after attack/release, peak positions, peak velocities, and hang-until timestamps.
+    val smoothed = remember { FloatArray(BAND_COUNT) { 0f } }
+    val peakPhys = remember { FloatArray(BAND_COUNT) { 0f } }
+    val peakVy = remember { FloatArray(BAND_COUNT) { 0f } }
+    val hangUntil = remember { LongArray(BAND_COUNT) { 0L } }
+    // Round-5 change 3 semantics: main = solid bars, peak = floating caps,
+    // floor = caps resting on the floor row (and the whole idle floor row);
+    // accent = UI only.
+    val mainCol = settings.mainColor; val peakCol = settings.peakColor // A3: floor color retired with the floor row
+    // R4 reaction state (shared between the physics loop and the draw scope):
+    // kick = [displacement px (positive = up), velocity px/frame]; pushArr[0] =
+    // baseline displacement in RAW PIXELS — rigidly pushed by the sheet's top
+    // edge while it rises, falling back under gravity on close.
+    val kick = remember { floatArrayOf(0f, 0f) }
+    val pushArr = remember { floatArrayOf(0f) }
+    // A6: the peak-cap layer's OWN displacement — it LAGS the baseline (glued
+    // up, hang + gravity down) so a pull-down reads as a physics simulation.
+    val capArr = remember { floatArrayOf(0f) }
+    val density = LocalDensity.current
+    val kickImpulse = with(density) { 8.dp.toPx() }         // upward velocity on open
+    val kickGravity = with(density) { 1.0.dp.toPx() }       // px/frame² — settles in ~0.3 s
+    val sheetFallGravity = with(density) { 0.9f.dp.toPx() } // R4: gentle fall-back px/frame²
+    // Round-6 E7: the desktop normalizes gravity by the ACTUAL canvas height —
+    // the draw scope publishes it here (dp ≈ points).
+    val canvasHdp = remember { mutableFloatStateOf(300f) }
+    // Round-6 E6: gradient-mode brush cache (Niji preset).
+    val ramp = remember { RampCache() }
+    // Round-6 E3: opening EITHER sheet injects the upward kick impulse.
+    LaunchedEffect(sheetActive) { if (sheetActive) kick[1] = kickImpulse }
+    LaunchedEffect(graph) {
+        // Swift SpectrumAnalyzer constants (verified against the desktop
+        // Spectrum.swift): refAmp 0.8, dB range 60, gamma 0.8, release τ 0.18s,
+        // norm = N·refAmp (line 279). Round-6 E7 removed the hard-coded 300f
+        // gravity reference — gravity now divides by the ACTUAL canvas height.
+        val refAmp = 0.8; val dBRange = 60.0; val releaseTau = 0.18
+        val norm = (FFT_SIZE * refAmp).toFloat()
+        val fft = Fft(FFT_SIZE)                       // hoisted: Hann + twiddles precomputed inside
+        val mag = FloatArray(FFT_SIZE / 2 + 1)       // preallocated FFT output
+        val mono = FloatArray(FFT_SIZE)              // preallocated input window
+        // Hoisted log-spaced band edges (was Math.pow per band per tick).
+        val bandEdges = DoubleArray(BAND_COUNT + 1) { i -> MIN_HZ.toDouble() * Math.pow(MAX_HZ.toDouble() / MIN_HZ, i.toDouble() / BAND_COUNT) }
+        // Round-2 issue 8: per-band bin ranges precomputed once per sample rate
+        // (bin k covers [k·binHz, (k+1)·binHz); band b owns bins [binStart, binEnd)).
+        // Was: scanning all 1025 bins × 25 bands × a division each, every tick.
+        // Round-5 change 1 (dead bands #2/#3): ceil() alone collapsed low bands
+        // NARROWER THAN ONE BIN into EMPTY ranges [k,k) — at 48 kHz (bin ≈ 23.4 Hz)
+        // bands 1-2 (26-46 Hz) got binStart == binEnd, scanned zero bins, and
+        // rendered flat forever while the rest animated. Every band below Nyquist
+        // now owns AT LEAST ONE real bin (end = max(ceil(hi), start+1)); bands
+        // fully above Nyquist keep empty ranges and skip for free.
+        val binStart = IntArray(BAND_COUNT)
+        val binEnd = IntArray(BAND_COUNT)
+        var cachedRate = -1
+        var lastMs = SystemClock.elapsedRealtime()   // issue 13: monotonic clock
+        // R4 loop-local reaction state: push = baseline displacement in PX
+        // (sheet push / gravity fall-back), pushV its velocity, lastPush gates
+        // redraws, lastAnchor forces one redraw when the anchor moves.
+        var push = 0f; var pushV = 0f; var lastPush = -1f; var lastAnchor = Float.MIN_VALUE
+        // A6 loop-local cap-lag state: capPush = cap-layer displacement (lags
+        // push), capVy its velocity, capHangUntil the hang deadline; lastPushVal
+        // detects the start of a fall, lastCapPush gates redraws.
+        var capPush = 0f; var capVy = 0f; var capHangUntil = 0L
+        var lastPushVal = -1f; var lastCapPush = -1f
+        while (isActive) {
+            val nowMs = SystemClock.elapsedRealtime()
+            // Issue 13: dt clamped against negatives AND the existing 1/15s max
+            // (desktop: min(dt, 1/15) * 60 — identical).
+            val dtSecs = ((nowMs - lastMs) / 1000.0).coerceIn(0.0, 1.0 / 15.0); lastMs = nowMs
+            val dtN = (dtSecs * 60.0).toFloat()   // step expressed in 60 Hz frames
+            // Optimization (feedback round 7): backgrounded → slow tick. The
+            // service keeps the music alive; a hidden canvas must burn no CPU.
+            // lastMs resets so the return-to-foreground frame has a sane dt.
+            if (!active) { lastMs = SystemClock.elapsedRealtime(); delay(250L); continue }
+            // R4: the sheet's TOP edge (root px; MAX_VALUE when closed) RIGIDLY
+            // pushes the baseline up while the sheet rises; on close the
+            // displacement falls back to the anchor under gentle gravity —
+            // bars, peak caps and floor caps all ride it. `kick` (E3) adds an
+            // upward impulse on open that flies and lands under gravity.
+            // Integrated in EVERY state — playing, paused, and idle alike.
+            val anchorEff = min(seekTopPx?.floatValue ?: Float.MAX_VALUE,
+                canvasHdp.floatValue * density.density - 12f)
+            val sheetTop = sheetTopPx?.floatValue ?: Float.MAX_VALUE
+            val sheetOpen = sheetTop < Float.MAX_VALUE / 2
+            // A5/A6: while the sheet is OPEN the baseline is GLUED to it 1:1 —
+            // dragging down pulls the spectrum straight down with the sheet
+            // (pure translation, never squish); on close it settles under
+            // gentle gravity. Rising keeps the stiff spring track.
+            val pushTarget = max(0f, anchorEff - sheetTop)
+            if (pushTarget > push) {                        // rising: stiff track
+                pushV += (pushTarget - push) * 0.45f * dtN
+                pushV *= 0.70f
+                push += pushV * dtN
+                if (push > pushTarget) { push = pushTarget; pushV = 0f }
+            } else if (sheetOpen) {                         // dragging down: GLUED
+                push = pushTarget
+                pushV = 0f
+            } else {                                        // closed: settle under gravity
+                pushV -= sheetFallGravity * dtN
+                pushV *= 0.90f
+                push += pushV * dtN
+                if (push <= 0f) { push = 0f; if (pushV < 0f) pushV = 0f }
+            }
+            var kicked = false
+            if (kick[0] != 0f || kick[1] != 0f) {
+                kick[1] -= kickGravity * dtN
+                kick[0] += kick[1] * dtN
+                if (kick[0] <= 0f) { kick[0] = 0f; kick[1] = 0f }   // landed
+                kicked = true
+            }
+            // A6: the peak-cap layer LAGS the baseline — glued up with it while
+            // the sheet rises; on the way down it HANGS (settings.hangMs, the
+            // desktop peak-hang constant) then falls under gravity (settings.accel
+            // scaled from points to px) until it lands back on the baseline.
+            // This is what makes a pull-down read as a physics simulation.
+            val capAccelPx = (settings.accel * density.density).toFloat()
+            if (push < lastPushVal - 0.5f && capHangUntil == 0L) capHangUntil = nowMs + settings.hangMs.toLong()
+            if (capPush < push) { capPush = push; capVy = 0f; capHangUntil = 0L }   // rising: glued
+            else if (capPush > push + 0.5f) {                                       // lagging: hang, then fall
+                if (nowMs >= capHangUntil) {
+                    capVy += capAccelPx * dtN
+                    capPush -= capVy * dtN
+                    if (capPush <= push) { capPush = push; capVy = 0f; capHangUntil = 0L }
+                }
+            } else { capHangUntil = 0L }
+            lastPushVal = push
+            val pushMoved = abs(push - lastPush) > 0.5f   // px threshold (push is px now)
+            lastPush = push
+            pushArr[0] = push
+            val capMoved = abs(capPush - lastCapPush) > 0.5f
+            lastCapPush = capPush
+            capArr[0] = capPush
+            // Round-6 E2: the anchored baseline moves when the card's top edge is
+            // first published (and across rotation) — force one redraw so the idle
+            // floor row re-anchors even while the quiet-gate below would skip ticks.
+            val anchor = seekTopPx?.floatValue ?: Float.MAX_VALUE
+            if (anchor != lastAnchor) { lastAnchor = anchor; tick++ }
+            val dd = graph.activeDecoded()   // read fresh so track switches stay correct
+            if (dd != null) {
+                if (dd.sampleRate != cachedRate) {
+                    cachedRate = dd.sampleRate
+                    val binHz = dd.sampleRate.toDouble() / FFT_SIZE
+                    for (b in 0 until BAND_COUNT) {
+                        if (bandEdges[b] >= dd.sampleRate / 2.0) {
+                            binStart[b] = mag.size; binEnd[b] = mag.size   // above Nyquist: empty
+                        } else {
+                            // Round-6 E7 (desktop Spectrum.swift:167-170): FLOOR on
+                            // the low edge, CEIL on the high edge, clamped to
+                            // [lo+1, N/2−1]. The Swift scan is inclusive
+                            // (bandLo...bandHi); the Android scan is end-exclusive,
+                            // so binEnd = bHi + 1.
+                            val lo = Math.floor(bandEdges[b] / binHz).toInt().coerceAtLeast(0)
+                            val hi = Math.ceil(bandEdges[b + 1] / binHz).toInt()
+                            val bHi = min(FFT_SIZE / 2 - 1, max(lo + 1, hi))
+                            binStart[b] = lo
+                            binEnd[b] = bHi + 1
+                        }
+                    }
+                }
+                val playing = graph.isPlaying
+                // Issue 4 gating: paused AND fully decayed → stop burning cycles
+                // entirely (the canvas already shows the floor row).
+                var maxLevel = 0f
+                for (b in 0 until BAND_COUNT) { if (smoothed[b] > maxLevel) maxLevel = smoothed[b]; if (peakPhys[b] > maxLevel) maxLevel = peakPhys[b] }
+                if (!playing && maxLevel < 0.005f) {
+                    // Keep redrawing while the R4/A6 reaction is in flight —
+                    // and tick FAST while it moves so a dragged sheet tracks 1:1.
+                    if (kicked || pushMoved || capMoved) tick++
+                    delay(if (kicked || pushMoved || capMoved) 16L else 120L); continue
+                }
+                // Round-6 E7: the desktop normalizes gravity by the ACTUAL canvas
+                // height (VisualizerView.swift passes size.height); the draw scope
+                // publishes it in dp (canvasHdp).
+                val accelPts = (settings.accel / max(1f, canvasHdp.floatValue)).toFloat()
+                val hangMs = settings.hangMs.toLong()
+                val k = (1 - Math.exp(-dtSecs / releaseTau)).toFloat()   // exponential release factor
+                if (playing) {
+                    val frameIdx = maxOf(0, (graph.currentTimeSecs * dd.sampleRate).toInt() - FFT_SIZE / 2)
+                    dd.monoRangeInto(frameIdx, FFT_SIZE, mono)
+                    fft.magnitudeInto(mono, mag)
+                }
+                for (b in 0 until BAND_COUNT) {
+                    var v: Float
+                    if (playing) {
+                        // Round-2 issue 8: scan only this band's precomputed bin range.
+                        var best = 0f
+                        var kk = binStart[b]
+                        val kend = binEnd[b]
+                        while (kk < kend) { if (mag[kk] > best) best = mag[kk]; kk++ }
+                        // dB-log mapping with gamma ease — matches Swift (linear magnitude looked wrong).
+                        val lin = max(best / norm, 1e-3f)
+                        val dB = (20 * Math.log10(lin.toDouble())).toFloat()
+                        v = Math.pow(max(0.0, 1 + dB / dBRange), 0.8).toFloat()
+                        v = max(0f, min(1f, v))
+                    } else v = 0f   // paused: release physics decay the spectrum to the floor
+                    // Instant attack / smooth exponential release.
+                    if (v > smoothed[b]) smoothed[b] = v else smoothed[b] += (v - smoothed[b]) * k
+                    // Gravity-peak physics — rise instant, hang, then accelerate down, rest on column.
+                    val r = smoothed[b]
+                    if (r > peakPhys[b]) { peakPhys[b] = r; peakVy[b] = 0f; hangUntil[b] = nowMs + hangMs }
+                    else if (peakPhys[b] - r > 0.004f) {
+                        if (nowMs >= hangUntil[b]) {
+                            peakVy[b] += accelPts * dtN
+                            peakPhys[b] -= peakVy[b] * dtN
+                            if (peakPhys[b] <= r) { peakPhys[b] = r; peakVy[b] = 0f }
+                        }
+                    } else { peakPhys[b] = r; peakVy[b] = 0f }
+                    bands[b] = smoothed[b]; peaksArr[b] = peakPhys[b]
+                }
+                tick++   // snapshot write → canvas redraw (arrays mutated in place)
+                delay(16L)   // ~60 Hz physics tick; yield the main thread (ANR guard)
+            } else {
+                // A3: idle = static flat peak caps lying on the baseline — no
+                // floor row, nothing to settle, nothing animated per tick. Only
+                // the sheet reaction (push / cap lag / kick) needs redraws.
+                if (kicked || pushMoved || capMoved) tick++
+                delay(if (kicked || pushMoved || capMoved) 16L else 60L)
+            }
+        }
+    }
+    // VFD segmented spectrum — mirrors Swift VisualizerView. No panel box: the canvas IS
+    // the deep black. Idle (nothing loaded): peak-hold caps lie FLAT above the seek
+    // window (the floor-tile row was removed per Orora Player item 16) so the canvas is never
+    // an empty ground; playing: every column keeps a ≥1-row cap.
+    // R4-critic item 7: the two per-frame Path allocations are hoisted into a
+    // remember'd cache (reset()+mutate — same pattern as Turntable's
+    // PlinthCache / the RampCache below), so the draw scope only appends.
+    val pathCache = remember { SpectrumPathCache() }
+    Box(modifier = modifier) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            tick   // subscribe the draw scope to physics ticks (redraw without recomposition churn)
+            // Round-6 E7: publish the ACTUAL canvas height (dp) — the physics
+            // loop divides accel by it (desktop parity).
+            canvasHdp.floatValue = size.height / density.density
+            val pad = 12f
+            // A4: seekTopPx now carries a NEGATIVE overlap — the flat idle cap
+            // baseline sits fully above the card, always visible.
+            // A5: geometry comes from the UNPUSHED anchor (hFixed) — the sheet's
+            // push TRANSLATES the whole spectrum up (clipped at the screen top);
+            // it never compresses the segments. Landscape (null): bottom anchor.
+            val anchorY = min(size.height - pad, seekTopPx?.floatValue ?: Float.MAX_VALUE)
+            val hFixed = (anchorY - pad).coerceAtLeast(1f)
+            val baseY = anchorY - pushArr[0] - kick[0]        // bars baseline (pushed)
+            val capBaseY = anchorY - capArr[0] - kick[0]      // cap layer (lags — A6)
+            // A1: FULL-BLEED — columns tile the entire width, edge to edge.
+            val w = size.width
+            if (w > 60f && hFixed > 24f) {
+                // A2: UNIFORM SEAMS — ONE shared segment height snapped to WHOLE
+                // device pixels; row gap + radius derive from it (also whole px);
+                // every seam y = gridBase − (r+1)·segH − r·rGap with integer
+                // segH/rGap → identical, pixel-aligned seams across all 25 bands.
+                // A5: rows come from hFixed (UNPUSHED) so a sheet push can never
+                // re-scale the segments.
+                val gapR = 0.5f; val rowGapR = 0.5f
+                val widthUnits = BAND_COUNT * 4f + (BAND_COUNT - 1) * gapR
+                val segH_w = w / widthUnits                 // width-bound segment size
+                val segH_h8 = hFixed / (8f * (1f + rowGapR)) // 8-row base look
+                var segH: Float; var rows: Int
+                if (segH_w <= segH_h8) {                    // wide/normal: width binds
+                    segH = Math.max(2f, Math.floor(segH_w.toDouble()).toFloat())
+                    val rG = Math.max(1f, Math.floor((segH * rowGapR).toDouble()).toFloat())
+                    rows = Math.max(1, Math.min(Math.floor(((hFixed + rG) / (segH + rG)).toDouble()).toInt(), 120))
+                } else {                                    // tall/narrow: 8 rows
+                    segH = Math.max(2f, Math.floor(segH_h8.toDouble()).toFloat()); rows = 8
+                }
+                val rGap = Math.max(1f, Math.floor((segH * rowGapR).toDouble()).toFloat())
+                val radius = if (segH >= 5f) Math.max(1f, Math.floor((segH * 0.15f).toDouble()).toFloat()) else 0f
+                // A1: columns tile the FULL width with uniform seam `gap`; the
+                // ≤ 24px remainder lands on the first columns (integer widths).
+                val gap = rGap
+                val colSpace = w - gap * (BAND_COUNT - 1)
+                val bw0 = Math.floor((colSpace / BAND_COUNT).toDouble()).toFloat()
+                val extra = (colSpace - bw0 * BAND_COUNT).toInt()
+                val gridBase = Math.floor(baseY.toDouble()).toFloat()   // px-snapped bar grid
+                val capGrid = Math.floor(capBaseY.toDouble()).toFloat() // px-snapped cap grid (A6)
+                val idle = graph.activeDecoded() == null
+                // A3: NO floor row anywhere — every cap (idle included) lies flat
+                // on its baseline in peak color. A6: caps ride the LAGGING cap
+                // grid, so they visibly hang + fall after the baseline.
+                // R4-critic item 7: reused paths (no per-frame allocation).
+                pathCache.reset()
+                val litPath = pathCache.lit; val capPath = pathCache.cap
+                var x = 0f
+                for (i in 0 until BAND_COUNT) {
+                    val bw = bw0 + if (i < extra) 1f else 0f
+                    val v = bands[i]; val pv = peaksArr[i]
+                    val lit = if (idle) 0 else min(rows, Math.round(v * rows))
+                    for (r in 0 until lit) {                 // lit segments from the bottom
+                        val y = gridBase - (r + 1) * segH - r * rGap
+                        litPath.addRoundRect(RoundRect(Rect(x, y, x + bw, y + segH), radius, radius))
+                    }
+                    // Peak cap at max(peak, lit) — at rest (idle) it lies FLAT on
+                    // the baseline (capRow 0), never in floor color.
+                    val peakRow = if (idle) 0 else min(rows, Math.round(pv * rows))
+                    val capRow = if (idle) 0 else min(rows - 1, max(peakRow, lit))
+                    val cy = capGrid - (capRow + 1) * segH - capRow * rGap
+                    capPath.addRoundRect(RoundRect(Rect(x, cy, x + bw, cy + segH), radius, radius))
+                    x += bw + gap
+                }
+                if (!idle) {
+                    // Round-6 E6 / R3: SOLID by default; the Niji preset (gradientMode)
+                    // swaps in the cyan→magenta→gold height gradient (cached brush).
+                    if (settings.gradientMode) drawPath(litPath, ramp.brush(gridBase, pad))
+                    else drawPath(litPath, mainCol)
+                }
+                drawPath(capPath, peakCol)                   // all peak caps (one path)
+            }
+        }
+    }
+}
+
+// Round-6 E6: the previous cyan→magenta→gold HEIGHT gradient, restored behind
+// the settings flag as one named preset (虹 Niji). Cached brush — rebuilt only
+// when the bar-area height changes materially (quantized to 8 px steps so the
+// E3 push displacement doesn't thrash allocation). Solid stays the default.
+private val GRAD_CYN = Color(0xFF00E5FF)
+private val GRAD_MAG = Color(0xFFFF4FD8)
+private val GRAD_GOLD = Color(0xFFFFC93C)
+private class RampCache {
+    private var qh = -1f
+    private var cached: Brush? = null
+    fun brush(bottomY: Float, topY: Float): Brush {
+        val q = Math.round((bottomY - topY) / 8f) * 8f
+        val b = cached
+        if (b == null || qh != q) {
+            qh = q
+            return Brush.linearGradient(
+                colors = listOf(GRAD_CYN, GRAD_MAG, GRAD_GOLD),
+                start = Offset(0f, bottomY), end = Offset(0f, topY),
+            ).also { cached = it }
+        }
+        return b
+    }
+}
+
+/** R4-critic item 7: remembered Path cache for the spectrum draw scope —
+ *  reset() + mutate each tick instead of allocating two Paths per frame
+ *  (same pattern as Turntable's PlinthCache). */
+private class SpectrumPathCache {
+    val lit = Path()
+    val cap = Path()
+    fun reset() { lit.reset(); cap.reset() }
+}
+
+// ── R4: the emerging sheet ────────────────────────────────────────────────────
+// The panel covers SHEET_FULL_COVERAGE of the screen at FULL (leaving a top
+// sliver where the pushed spectrum's bottom stays visible); MIDWAY is the
+// first detent. Corners match the seek-bar window's radius so the sheet reads
+// as one continuous surface emerging from under the card.
+private const val SHEET_FULL_COVERAGE = 0.92f
+private const val SHEET_MID = 0.5f
+private val SheetShape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
+
+/** R4: the custom sheet panel. Z-order is set by the caller (declared AFTER
+ *  SpectrumPanel, BEFORE the seek-bar card) so it reads as emerging from UNDER
+ *  the seek window: spectrum < sheet < card. The panel is SHEET_FULL_COVERAGE
+ *  of the screen tall, bottom-docked, translated by (1 - progress) of its own
+ *  height via graphicsLayer — progress 0 = fully hidden, 0.5 = midway detent,
+ *  1 = full. A top drag strip owns pull-down-to-close / detent snapping /
+ *  fling-up-to-promote; the list content scrolls independently inside. The
+ *  caller publishes progress → sheet top edge so the spectrum's push/fall
+ *  reaction is coupled to the ACTUAL sheet position. */
+@Composable
+private fun EmergingSheet(
+    progress: Animatable<Float, AnimationVector1D>,
+    modifier: Modifier = Modifier,
+    // R4-critic item 1: the sheet publishes its REAL drawn top (spectrum push
+    // coupling) and takes the card-top / nav-top / root-height anchors so its
+    // content can pad itself clear of the floating card and the nav-bar strip.
+    // (sheetTopOut is MutableFloatState — FloatState.floatValue is read-only.)
+    sheetTopOut: MutableFloatState? = null,
+    clearTopPx: FloatState? = null,
+    navTopPx: FloatState? = null,
+    rootHPx: FloatState? = null,
+    onClosed: () -> Unit,
+    content: @Composable () -> Unit,
+) {
+    val panelH = remember { mutableFloatStateOf(1f) }
+    // R4 drag-strip plumbing: the gesture scope lives OUTSIDE the restricted
+    // awaitEachGesture scope, so Animatable updates run as cancellable launches;
+    // snapJob keeps only the LATEST drag value in flight.
+    val sheetScope = rememberCoroutineScope()
+    val snapJob = remember { arrayOfNulls<Job>(1) }
+    val dragSlopPx = with(LocalDensity.current) { 18.dp.toPx() }
+    // Root-space Y of the panel's UNTRANSLATED layout top (rootH * 0.08); refreshed
+    // by the positioning callback so the gesture can rebuild root coords.
+    val layoutTopPx = remember { mutableFloatStateOf(Float.MAX_VALUE) }
+    // R4-critic item 1: dynamic bottom padding for the sheet CONTENT — while
+    // the panel floats over the docked card (any progress < FULL translates
+    // the panel down), the content viewport would extend behind the card and
+    // into the system nav-bar strip. Padding = (content-bottom in root space)
+    // − card-top ends the list exactly at the card's top edge, so no row ever
+    // hides behind the card or leaks into the nav strip. At FULL this reduces
+    // to the critic's (rootH − cardTop) form.
+    val contentPadPx = remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(progress) {
+        snapshotFlow { Triple(progress.value, panelH.floatValue, layoutTopPx.floatValue) }
+            .collect { (p, ph, top) ->
+                val valid = top < Float.MAX_VALUE / 2 && ph > 1f
+                val drawnTop = if (valid) top + (1f - p) * ph else Float.MAX_VALUE
+                sheetTopOut?.let { s ->
+                    s.floatValue = if (!valid || p <= 0.001f) Float.MAX_VALUE else drawnTop
+                }
+                val clear = clearTopPx?.floatValue ?: Float.MAX_VALUE
+                val navTop = navTopPx?.floatValue ?: Float.MAX_VALUE
+                val rootH = rootHPx?.floatValue ?: 0f
+                contentPadPx.floatValue = if (valid && clear < Float.MAX_VALUE / 2 &&
+                    navTop < Float.MAX_VALUE / 2 && rootH > 0f) {
+                    val innerBottom = drawnTop + ph - (rootH - navTop) // content region bottom (insets removed)
+                    max(0f, innerBottom - clear)
+                } else 0f
+            }
+    }
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .fillMaxHeight(SHEET_FULL_COVERAGE)
+            .graphicsLayer { translationY = (1f - progress.value) * size.height }
+            .onGloballyPositioned {
+                panelH.floatValue = it.size.height.toFloat()
+                layoutTopPx.floatValue = it.positionInRoot().y - (1f - progress.value) * it.size.height
+            }
+            .background(Surface, SheetShape)
+            .border(1.dp, CardBorder, SheetShape)
+            // R4-critic item 1: the panel's CONTENT stops at the nav-bar top —
+            // placed after background/border so the sheet SURFACE still runs
+            // full-height under the nav strip (normal bottom-sheet look) while
+            // rows/fields never render there.
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))
+    ) {
+        // Drag strip: pull DOWN closes (or drops a detent), fling UP promotes
+        // to full. Drag maps 1:1 to progress across the panel's own height.
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(26.dp)
+                .pointerInput(Unit) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown()
+                        val startP = progress.value
+                        // R4 BUGFIX: pointer coords inside the strip are LOCAL to the
+                        // panel's moving graphics layer — as the panel translates with
+                        // the finger, local deltas shrink (feedback loop: the drag could
+                        // never move progress, release re-promoted to the old detent).
+                        // Reconstruct ROOT-space Y: localY + layoutTop + layerTranslation.
+                        // The feedback term cancels algebraically, so draggedP tracks the
+                        // finger exactly (grab offset preserved).
+                        val layoutTop = layoutTopPx.floatValue
+                        val phAtDown = max(1f, panelH.floatValue)
+                        val rootY0 = down.position.y + layoutTop + (1f - startP) * phAtDown
+                        var lastRootY = rootY0
+                        var draggedP = startP  // latest dragged value — the release
+                                                // logic reads THIS, not the Animatable
+                                                // (whose last snap may lag a dispatch)
+                        var vel = 0f            // px/frame, positive = downward
+                        var moved = false
+                        // R4-critic item 8: frame-rate-independent fling — the
+                        // per-event delta is normalized by the MEASURED
+                        // inter-event time (in 16ms frame units, clamped)
+                        // instead of assuming 16ms events, so the release
+                        // velocity means the same on 60/90/120Hz panels.
+                        var lastEvtMs = SystemClock.elapsedRealtime()
+                        do {
+                            val e = awaitPointerEvent()
+                            val c = e.changes.firstOrNull { it.id == down.id } ?: continue
+                            val ph = max(1f, panelH.floatValue)
+                            val rootY = c.position.y + layoutTop + (1f - progress.value) * ph
+                            val dy = rootY - lastRootY
+                            lastRootY = rootY
+                            if (!moved && abs(rootY - rootY0) > dragSlopPx) moved = true
+                            if (moved) {
+                                val nowMs = SystemClock.elapsedRealtime()
+                                val frameUnits = ((nowMs - lastEvtMs) / 16f).coerceIn(0.25f, 4f)
+                                lastEvtMs = nowMs
+                                vel = vel * 0.55f + (dy / frameUnits) * 0.45f
+                                draggedP = (startP - (rootY - rootY0) / ph).coerceIn(0f, 1f)
+                                // Animatable updates are suspend and the gesture scope
+                                // is @RestrictsSuspension → run them as cancellable
+                                // launches on the sheet's own scope; only the LATEST
+                                // stays in flight.
+                                snapJob[0]?.cancel()
+                                snapJob[0] = sheetScope.launch { progress.snapTo(draggedP) }
+                                c.consume()
+                            }
+                        } while (e.changes.any { it.pressed })
+                        if (moved) {
+                            // Items 2/3 (feedback round 7): free-stop release —
+                            // fling up opens FULL, fling down closes, slow release
+                            // rests wherever the finger left the panel.
+                            val target = sheetReleaseTarget(draggedP, vel)
+                            snapJob[0]?.cancel()
+                            sheetScope.launch {
+                                progress.animateTo(target, spring(stiffness = 1100f, dampingRatio = 0.86f))
+                                if (target <= 0f) onClosed()
+                            }
+                        }
+                    }
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(Modifier.size(width = 28.dp, height = 4.dp)
+                .clip(RoundedCornerShape(2.dp))
+                .background(TextMuted.copy(alpha = 0.3f)))
+        }
+        // R4-critic item 1: content viewport ends at the card's top edge while
+        // the panel floats over it (see contentPadPx above).
+        Box(modifier = Modifier.weight(1f).fillMaxWidth()
+                .padding(bottom = with(LocalDensity.current) { contentPadPx.floatValue.toDp() })) { content() }
+    }
+}
+
+/** Items 2/3 (feedback round 7): release rules shared by EVERY sheet drag
+ *  surface (strip, tab row, themes header, portrait card, root-open drag): a
+ *  fast push-up opens FULL, a fast drop closes from anywhere, a release near
+ *  the bottom closes, and a slow release RESTS wherever the finger left the
+ *  panel — detents are suggestions now, not locks. */
+private fun sheetReleaseTarget(p: Float, vel: Float): Float = when {
+    // vel is px per 16ms-frame: |vel| > 13 ≈ 0.8 px/ms = a real flick.
+    // Anything slower is a controlled drag and RESTS where the finger left.
+    vel < -13f -> 1f
+    vel > 13f -> 0f
+    p < 0.12f -> 0f
+    else -> p
+}
+
+/** Item 1/3 (feedback round 7): vertical detent drag for surfaces OUTSIDE the
+ *  panel (tab row, themes header, portrait card). Root-space Y — no
+ *  graphics-layer feedback term needed because none of these translate with
+ *  the panel. Maps finger delta 1:1 onto progress. */
+@Composable
+private fun Modifier.sheetDetentDrag(
+    progress: Animatable<Float, AnimationVector1D>,
+    rootHPx: FloatState,
+    scope: CoroutineScope,
+    onClose: () -> Unit,
+): Modifier {
+    val snapJob = remember { arrayOfNulls<Job>(1) }
+    val slopPx = with(LocalDensity.current) { 18.dp.toPx() }
+    return pointerInput(Unit) {
+        awaitEachGesture {
+            val down = awaitFirstDown()
+            val ph = max(1f, rootHPx.floatValue * SHEET_FULL_COVERAGE)
+            var lastY = down.position.y
+            var moved = false
+            var draggedP = progress.value
+            var vel = 0f
+            var lastMs = SystemClock.elapsedRealtime()
+            do {
+                val e = awaitPointerEvent()
+                val c = e.changes.firstOrNull { it.id == down.id } ?: continue
+                val dy = c.position.y - lastY
+                lastY = c.position.y
+                if (!moved && abs(dy) > slopPx) moved = true
+                if (moved) {
+                    val now = SystemClock.elapsedRealtime()
+                    val frameUnits = ((now - lastMs) / 16f).coerceIn(0.25f, 4f)
+                    lastMs = now
+                    vel = vel * 0.55f + (dy / frameUnits) * 0.45f
+                    draggedP = (draggedP - dy / ph).coerceIn(0f, 1f)
+                    snapJob[0]?.cancel()
+                    snapJob[0] = scope.launch { progress.snapTo(draggedP) }
+                    c.consume()
+                }
+            } while (e.changes.any { it.pressed })
+            if (moved) {
+                val target = sheetReleaseTarget(draggedP, vel)
+                snapJob[0]?.cancel()
+                snapJob[0] = scope.launch {
+                    progress.animateTo(target, spring(stiffness = 1100f, dampingRatio = 0.86f))
+                    if (target <= 0f) onClose()
+                }
+            }
+        }
+    }
+}
+
+/** Item 1/3 (feedback round 7): the OPEN gesture — a vertical swipe from
+ *  anywhere on the home surface (except the bottom system-gesture band) pulls
+ *  the sheet up 1:1 with the finger; release follows sheetReleaseTarget. */
+@Composable
+private fun Modifier.rootOpenSheetDrag(
+    isSheetOpen: () -> Boolean,
+    rootHPx: FloatState,
+    navTopPx: FloatState,
+    progress: Animatable<Float, AnimationVector1D>,
+    scope: CoroutineScope,
+    onOpened: () -> Unit,
+    onClose: () -> Unit,
+): Modifier {
+    val snapJob = remember { arrayOfNulls<Job>(1) }
+    val slopPx = with(LocalDensity.current) { 18.dp.toPx() }
+    return pointerInput(Unit) {
+        awaitEachGesture {
+            // awaitFirstDown FIRST: a gate that returns before any suspension
+            // point makes awaitEachGesture re-enter in a tight spin (ANR #1).
+            val down = awaitFirstDown()
+            // Only while the sheet is closed: with a sheet up, vertical drags
+            // belong to list scrolling / the chrome detent drags.
+            if (isSheetOpen()) return@awaitEachGesture
+            val rootH = rootHPx.floatValue
+            val navTop = navTopPx.floatValue
+            // Item 1 exception: the bottom system-gesture band is Android's home
+            // gesture — never steal it.
+            if (rootH > 0f && navTop < Float.MAX_VALUE / 2 && down.position.y > navTop - 8f) return@awaitEachGesture
+            var lastY = down.position.y
+            var moved = false
+            var opened = false
+            var draggedP = 0f
+            var vel = 0f
+            var lastMs = SystemClock.elapsedRealtime()
+            val ph = max(1f, rootH * SHEET_FULL_COVERAGE)
+            do {
+                val e = awaitPointerEvent()
+                val c = e.changes.firstOrNull { it.id == down.id } ?: continue
+                val dy = c.position.y - lastY
+                lastY = c.position.y
+                if (!moved && abs(dy) > slopPx) moved = true
+                if (moved) {
+                    if (!opened) { opened = true; onOpened() }
+                    val now = SystemClock.elapsedRealtime()
+                    val frameUnits = ((now - lastMs) / 16f).coerceIn(0.25f, 4f)
+                    lastMs = now
+                    vel = vel * 0.55f + (dy / frameUnits) * 0.45f
+                    draggedP = (-dy / ph).coerceIn(0f, 1f)
+                    snapJob[0]?.cancel()
+                    snapJob[0] = scope.launch { progress.snapTo(draggedP) }
+                    c.consume()
+                }
+            } while (e.changes.any { it.pressed })
+            if (opened) {
+                val target = sheetReleaseTarget(draggedP, vel)
+                snapJob[0]?.cancel()
+                snapJob[0] = scope.launch {
+                    progress.animateTo(target, spring(stiffness = 1100f, dampingRatio = 0.86f))
+                    if (target <= 0f) onClose()
+                }
+            }
+        }
+    }
+}
+
+/** Round-6 override 5: the SINGLE ⋮ overflow control at the TOP-RIGHT of the
+ *  seek-bar window, next to the song name (replaces the round-5 three-button
+ *  strip). Opens the options surface — Themes / Folders / More as tabs inside,
+ *  animating up from the bottom. Minimal footprint; never competes with
+ *  playback actions. */
+@Composable
+private fun OverflowDots(onClick: () -> Unit) {
+    IconButton(onClick = onClick, modifier = Modifier.size(32.dp)) {
+        // C6: macOS 'slider.horizontal.3' (ContentView.swift:94) — three
+        // horizontal 18dp lines at y = 6/12/18 in a 24dp box, 2dp stroke,
+        // knobs = 4dp filled circles at x = 15/8/13 on lines 1/2/3.
+        Canvas(modifier = Modifier.size(21.dp).semantics { contentDescription = "Options" }) {
+            val k = size.width / 24f
+            val sw = 2f * k
+            val knobX = listOf(15f, 8f, 13f)
+            listOf(6f, 12f, 18f).forEachIndexed { i, y ->
+                drawLine(color = TextMuted, start = Offset(3f * k, y * k), end = Offset(21f * k, y * k),
+                    strokeWidth = sw, cap = StrokeCap.Round)
+                drawCircle(color = TextMuted, radius = 2f * k, center = Offset(knobX[i] * k, y * k))
+            }
+        }
+    }
+}
+
+/** R4-critic item 4: the macOS scrubber (TransportStrip.swift:143-152) — a
+ *  4dp capsule track (#2A2E38 inactive / accent active), an 11dp accent thumb
+  *  with the pointer owning the position while dragging (commit-on-release is
+ *  the caller's job), inside a 22dp vertical touch zone ("the visible bar is
+ *  4pt, but the gesture needs a comfortable target"). The thumb is hidden
+ *  when there is no track yet (macOS: opacity 0 while duration == 0). */
+@Composable
+private fun Scrubber(
+    value: Float, maxValue: Float, showThumb: Boolean, enabled: Boolean, accent: Color,
+    onScrub: (Float) -> Unit, onCommit: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val density = LocalDensity.current
+    Box(modifier = modifier
+        .height(22.dp)
+        .pointerInput(enabled, maxValue) {
+            if (!enabled) return@pointerInput
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false)
+                fun applyAt(x: Float) {
+                    val w = size.width.toFloat()
+                    if (w > 1f) onScrub((x / w).coerceIn(0f, 1f) * maxValue)
+                }
+                applyAt(down.position.x)
+                do {
+                    val e = awaitPointerEvent()
+                    val c = e.changes.firstOrNull { it.id == down.id } ?: continue
+                    if (c.pressed) applyAt(c.position.x)
+                } while (e.changes.any { it.pressed })
+                onCommit()
+            }
+        },
+        contentAlignment = Alignment.Center) {
+        Canvas(Modifier.fillMaxSize()) {
+            val w = size.width
+            val cy = size.height / 2f
+            val trackH = with(density) { 4.dp.toPx() }
+            val thumbR = with(density) { 5.5.dp.toPx() }
+            val frac = if (maxValue > 0f) (value / maxValue).coerceIn(0f, 1f) else 0f
+            val activeCol = if (enabled) accent else TextFaint.copy(alpha = 0.45f)
+            val thumbCol = if (enabled) accent else TextFaint
+            // inactive track (full width capsule)
+            drawRoundRect(color = Color(0xFF2A2E38), topLeft = Offset(0f, cy - trackH / 2f),
+                size = Size(w, trackH), cornerRadius = CornerRadius(trackH / 2f, trackH / 2f))
+            // active track (0 → frac)
+            if (frac > 0f) drawRoundRect(color = activeCol, topLeft = Offset(0f, cy - trackH / 2f),
+                size = Size(w * frac, trackH), cornerRadius = CornerRadius(trackH / 2f, trackH / 2f))
+            // thumb — hidden until a track exists (macOS opacity rule)
+            if (showThumb) drawCircle(color = thumbCol, radius = thumbR, center = Offset(w * frac, cy))
+        }
+    }
+}
+
+/** R4-critic item 9: the macOS 'shuffle' glyph (TransportStrip.swift:380) per
+ *  REPORT §5 — two crossing strands in a 24dp box, 2dp stroke with round
+ *  caps/joins, and SOLID triangle arrowheads at the right tips (not stroked
+ *  chevrons). */
+@Composable
+private fun ShuffleGlyph(tint: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier.semantics { contentDescription = "Shuffle" }) {
+        val k = size.width / 24f
+        val stroke = Stroke(width = 2f * k, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        // strand A: bottom-left → top-right
+        drawPath(Path().apply {
+            moveTo(4f * k, 17f * k); lineTo(8.5f * k, 17f * k)
+            lineTo(15.5f * k, 7f * k); lineTo(18.4f * k, 7f * k)
+        }, tint, style = stroke)
+        // strand B: top-left → bottom-right
+        drawPath(Path().apply {
+            moveTo(4f * k, 7f * k); lineTo(8.5f * k, 7f * k)
+            lineTo(15.5f * k, 17f * k); lineTo(18.4f * k, 17f * k)
+        }, tint, style = stroke)
+        // solid triangle arrowheads at the right tips
+        drawPath(Path().apply {
+            moveTo(18.2f * k, 4.9f * k); lineTo(18.2f * k, 9.1f * k); lineTo(22f * k, 7f * k); close()
+        }, tint)
+        drawPath(Path().apply {
+            moveTo(18.2f * k, 14.9f * k); lineTo(18.2f * k, 19.1f * k); lineTo(22f * k, 17f * k); close()
+        }, tint)
+    }
+}
+
+/** Round-5 change 5: walks a user-chosen SAF folder tree (ACTION_OPEN_DOCUMENT_TREE)
+ *  and appends its audio files to the library. Recursive with a depth cap;
+ *  name-deduped against the MediaStore results via `seen` (lowercased display
+ *  names — MediaStore wins). Track ids derive from the document id in a
+ *  NEGATIVE space so they can never collide with MediaStore row ids and stay
+ *  stable across rescans (playlists keep working). Any failure here (revoked
+ *  grant, vanished folder) is caught by scanLibrary's runCatching — it can
+ *  never break the library scan. */
+private fun scanSafTree(context: android.content.Context, treeUri: Uri, docId: String?, out: MutableList<Track>, seen: MutableSet<String>, depth: Int) {
+    if (depth > 8 || out.size > 5000) return
+    // Tree URIs need the *UsingTree* builders: buildChildDocumentsUri /
+    // buildDocumentUri take (authority, documentId) STRINGS and throw on a
+    // content://…/tree/… URI. Root level: the document id embedded in the tree
+    // URI ("primary:Music"). Subdirectories: the parent row's COLUMN_DOCUMENT_ID
+    // within the SAME tree — the tree URI never changes down the recursion.
+    val targetDocId = docId ?: DocumentsContract.getTreeDocumentId(treeUri) ?: return
+    val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, targetDocId)
+    val proj = arrayOf(
+        DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+        DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+        DocumentsContract.Document.COLUMN_MIME_TYPE,
+    )
+    context.contentResolver.query(childrenUri, proj, null, null, null)?.use { c ->
+        val idIdx = c.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+        val nameIdx = c.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+        val mimeIdx = c.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_MIME_TYPE)
+        while (c.moveToNext()) {
+            val childDocId = c.getString(idIdx) ?: continue
+            val name = c.getString(nameIdx) ?: continue
+            val mime = c.getString(mimeIdx) ?: ""
+            if (mime == DocumentsContract.Document.MIME_TYPE_DIR) {
+                scanSafTree(context, treeUri, childDocId, out, seen, depth + 1)
+            } else if (mime.startsWith("audio/") ||
+                name.endsWith(".mp3", true) || name.endsWith(".m4a", true) ||
+                name.endsWith(".flac", true) || name.endsWith(".ogg", true) ||
+                name.endsWith(".wav", true) || name.endsWith(".aac", true)) {
+                val docUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, childDocId)
+                if (seen.add(name.lowercase())) {
+                    out.add(Track(-childDocId.hashCode().toLong() - 1L, name, docUri))
+                }
+            }
+        }
+    }
+}

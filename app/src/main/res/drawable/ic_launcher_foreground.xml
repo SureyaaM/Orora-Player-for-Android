@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Adaptive-icon FOREGROUND layer (108dp canvas, mark inside the 72dp safe
+  zone = 18..90). Record-player mark tinted with the app default accent
+  (Orora Player cyan #00E5FF, per Settings.Presets) over the deep-black background
+  layer. Same silhouette language as the in-app Turntable: square plinth,
+  grooved disc, tonearm at rest ~157°. Geometry mirrors ic_record_mark.xml.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Plinth: panel #101216 with the 1dp warm-brown edge stroke -->
+    <path
+        android:fillColor="#FF101216"
+        android:strokeColor="#FF5E452A"
+        android:strokeWidth="1"
+        android:pathData="M28,18 H80 A10,10 0 0 1 90,28 V80 A10,10 0 0 1 80,90 H28 A10,10 0 0 1 18,80 V28 A10,10 0 0 1 28,18 Z" />
+
+    <!-- Vinyl disc: deep-black body with a faint rim -->
+    <path
+        android:fillColor="#FF000000"
+        android:strokeColor="#FF23262C"
+        android:strokeWidth="1"
+        android:pathData="M27.5,54 a23.5,23.5 0 1,0 47,0 a23.5,23.5 0 1,0 -47,0 Z" />
+
+    <!-- Grooves: concentric rings in the default accent, quiet alpha -->
+    <path
+        android:strokeColor="#FF00E5FF"
+        android:strokeAlpha="0.40"
+        android:strokeWidth="0.9"
+        android:pathData="M42,54 a9,9 0 1,0 18,0 a9,9 0 1,0 -18,0 Z" />
+    <path
+        android:strokeColor="#FF00E5FF"
+        android:strokeAlpha="0.34"
+        android:strokeWidth="0.9"
+        android:pathData="M38,54 a13,13 0 1,0 26,0 a13,13 0 1,0 -26,0 Z" />
+    <path
+        android:strokeColor="#FF00E5FF"
+        android:strokeAlpha="0.28"
+        android:strokeWidth="0.9"
+        android:pathData="M34,54 a17,17 0 1,0 34,0 a17,17 0 1,0 -34,0 Z" />
+    <path
+        android:strokeColor="#FF00E5FF"
+        android:strokeAlpha="0.22"
+        android:strokeWidth="0.9"
+        android:pathData="M30,54 a21,21 0 1,0 42,0 a21,21 0 1,0 -42,0 Z" />
+
+    <!-- Center label (accent) + spindle dot -->
+    <path
+        android:fillColor="#FF00E5FF"
+        android:pathData="M44,54 a7,7 0 1,0 14,0 a7,7 0 1,0 -14,0 Z" />
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M49,54 a2,2 0 1,0 4,0 a2,2 0 1,0 -4,0 Z" />
+
+    <!-- Tonearm: tapered quad, pivot upper-right, resting at ~157° -->
+    <path
+        android:fillColor="#FF8A94A6"
+        android:pathData="M83.56,26.89 L44.03,45.0 L44.97,47.2 L85.44,31.31 Z" />
+    <path
+        android:strokeColor="#FFE8EDF5"
+        android:strokeAlpha="0.55"
+        android:strokeWidth="3.6"
+        android:strokeLineCap="round"
+        android:pathData="M52.5,42.7 L44.5,46.1" />
+    <path
+        android:fillColor="#FF00E5FF"
+        android:pathData="M42.8,46.1 a1.7,1.7 0 1,0 3.4,0 a1.7,1.7 0 1,0 -3.4,0 Z" />
+    <path
+        android:fillColor="#FF8A94A6"
+        android:pathData="M81.1,29.1 a3.4,3.4 0 1,0 6.8,0 a3.4,3.4 0 1,0 -6.8,0 Z" />
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M83.2,29.1 a1.3,1.3 0 1,0 2.6,0 a1.3,1.3 0 1,0 -2.6,0 Z" />
+</vector>

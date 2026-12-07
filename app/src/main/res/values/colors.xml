@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="black">#000000</color>
+    <color name="panel_background">#101216</color>
+    <color name="panel_border">#23262C</color>
+    <color name="orora_cyan">#00E5FF</color>
+    <color name="peak_purple">#0B3B8C</color>
+    <color name="orora_accent">#00E5FF</color>
+</resources>
