@@ -61,6 +61,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.Canvas
@@ -135,18 +136,20 @@ fun LibrarySheet(
     onRescan: () -> Unit = {},
     selectedTab: Int = 0,
     onTabSelected: (Int) -> Unit = {},
-    // Item 6 (feedback round 7): while the sheet is up the card's ⋮ hides
-    // behind it, so the options glyph rides the sheet header — one press
-    // closes the window (same physics as BACK / pull-down).
-    onOptionsClose: () -> Unit = {},
     // Item 1/3 (feedback round 7): the parent wires a vertical detent drag onto
     // the tab row so the sheet moves from anywhere above the scrolling list.
     headerModifier: Modifier = Modifier,
+    // Round-8 item 3: EMBEDDED mode — the same sheet content rendered as the
+    // always-visible home pane above the now-playing card (portrait). The pane
+    // draws its own rounded top corners and never carries a close affordance:
+    // in portrait it is home, not a window.
+    embedded: Boolean = false,
 ) {
     val tab = selectedTab
     val accent = settings.accentColor
 
-    Column(modifier = Modifier.fillMaxWidth().background(SheetBackground)) {
+    Column(modifier = Modifier.fillMaxWidth().background(SheetBackground)
+            .then(if (embedded) Modifier.clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)) else Modifier)) {
         Row(modifier = Modifier.fillMaxWidth().background(SheetBackground)) {
             Box(modifier = Modifier.weight(1f)) {
                 TabRow(
@@ -193,17 +196,6 @@ fun LibrarySheet(
                 selectedContentColor = accent,
                 unselectedContentColor = TextMuted,
             )
-            }
-            IconButton(
-                onClick = onOptionsClose,
-                modifier = Modifier.size(48.dp),
-            ) {
-                Icon(
-                    Icons.Rounded.MoreVert,
-                    contentDescription = "Close panel",
-                    tint = TextMuted,
-                    modifier = Modifier.size(18.dp),
-                )
             }
         }
         }

@@ -117,29 +117,37 @@ class AudioGraph(private val context: Context) {
     // misses and the normal decode path runs instead. Tracks over 6 minutes
     // skip the cache (heap guard; the app runs with largeHeap).
     private class Preloaded(val name: String, val decoded: DecodedAudio, val pcm16: ShortArray, val tags: Id3Tags?)
-    @Volatile private var preload: Preloaded? = null
+    // Round-8 item 1: TWO preload slots, not one. A single next-only slot meant
+    // "previous" and every shuffle hop fell back to the ~3 s cold decode path
+    // (read → temp file → software decode → PCM16). Slot 0 holds the upcoming
+    // NEXT (pre-drawn when shuffle is on), slot 1 the upcoming PREV, so both
+    // transport directions install instantly from cache.
+    @Volatile private var preload0: Preloaded? = null
+    @Volatile private var preload1: Preloaded? = null
     /** ID3 tags of the last-preloaded track, surfaced to the UI on a fast-path
      *  install so notification/lock-screen metadata stays correct (C5). */
     @Volatile private var preloadTags: Id3Tags? = null
 
-    /** Decode + PCM16 [file] into the preload slot under [name]. IO thread only.
-     *  Returns false when skipped (decode failure or too long). */
-    fun preparePreload(file: File, name: String): Boolean {
+    /** Decode + PCM16 [file] into preload slot [slot] (0 or 1) under [name].
+     *  IO thread only. Returns false when skipped (decode failure or too long). */
+    fun preparePreload(file: File, name: String, slot: Int = 0): Boolean {
         return try {
             val d = decodeMp3(file)
             if (d.durationSecs > 360.0) false
             else {
                 val tags = runCatching { Id3Tags.parse(file) }.getOrNull()
-                preload = Preloaded(name, d, FloatToShort(d.samples), tags); true
+                val p = Preloaded(name, d, FloatToShort(d.samples), tags)
+                if (slot == 1) preload1 = p else preload0 = p
+                true
             }
         } catch (_: Exception) { false }
     }
 
     /** Install the cached decode for [name] and play it from 0. True if consumed. */
     fun playPreloaded(name: String): Boolean {
-        val p = preload ?: return false
-        if (p.name != name) return false
-        preload = null
+        val p = preload0 ?: preload1
+        if (p == null || p.name != name) return false
+        if (preload0?.name == name) preload0 = null else preload1 = null
         preloadTags = p.tags
         synchronized(this) {
             stopWriter()
@@ -152,7 +160,7 @@ class AudioGraph(private val context: Context) {
         return true
     }
 
-    fun clearPreload() { preload = null; preloadTags = null }
+    fun clearPreload() { preload0 = null; preload1 = null; preloadTags = null }
 
     /** Consume the preload tags (null when the last install was a cold load). */
     fun takePreloadTags(): Id3Tags? { val t = preloadTags; preloadTags = null; return t }

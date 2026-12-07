@@ -1,18 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Orora Player record-player mark — the transport identity (same silhouette language
-  as the in-app Turntable: square plinth, grooved vinyl disc, tonearm at rest
-  ~157°). Standalone vector: literal colors only, NO theme attributes, safe to
-  reference from notifications (R.drawable.ic_record_mark) and the splash.
-
-  Geometry mirrors Turntable.kt normalized to a 108 canvas with the mark kept
-  inside the 72dp adaptive safe zone (18..90):
-    plinth  square (18,18)-(90,90), 10dp corners, 1dp #5E452A stroke
+  Orora Player record-player mark — round-8 item 2: the mark must look exactly
+  like the in-app Turntable, so the plinth is now WOOD (base #5C4030 with
+  deterministic wavy grain streaks, dark + light, and bevel highlights — the
+  same token set as Turntable.kt's WoodBase/GrainDark/GrainLight/Bevel*), not
+  the flat dark panel of the previous revision. Disc, grooves, label and
+  tonearm keep the verified Turntable geometry (108 canvas, mark inside the
+  72dp adaptive safe zone 18..90):
+    plinth  square (18,18)-(90,90), 10dp corners, wood fill + grain
     disc    center (51,54), rim R 23.5 (~65% of deck, slightly left of center)
     grooves 4 concentric rings, accent cyan at low alpha
     label   accent-cyan center label + black spindle dot
     arm     tapered quad, pivot (84.5,29.1) upper-right, θ=157° (y-down),
-            length ≈43.5, accent needle tip resting mid-groove
+            accent needle tip resting mid-groove
+  Standalone vector: literal colors only, NO theme attributes — safe from
+  notifications (R.drawable.ic_record_mark), splash and launcher foreground.
   Default accent per Settings.Presets ("orora") = #00E5FF.
 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
@@ -21,12 +23,36 @@
     android:viewportWidth="108"
     android:viewportHeight="108">
 
-    <!-- Plinth: panel #101216 with the 1dp warm-brown edge stroke -->
+    <!-- Plinth: WOOD base (Turntable WoodBase) with warm-brown edge -->
     <path
-        android:fillColor="#FF101216"
-        android:strokeColor="#FF5E452A"
-        android:strokeWidth="1"
+        android:fillColor="#FF5C4030"
+        android:strokeColor="#FF241710"
+        android:strokeWidth="1.4"
         android:pathData="M28,18 H80 A10,10 0 0 1 90,28 V80 A10,10 0 0 1 80,90 H28 A10,10 0 0 1 18,80 V28 A10,10 0 0 1 28,18 Z" />
+
+    <!-- Inner bevel highlight (BevelLight, quiet) -->
+    <path
+        android:strokeColor="#FF9A7A5C"
+        android:strokeAlpha="0.28"
+        android:strokeWidth="1"
+        android:pathData="M29.5,21 H78.5 A8,8 0 0 1 86.5,29 V79 A8,8 0 0 1 78.5,87 H29.5 A8,8 0 0 1 21.5,79 V29 A8,8 0 0 1 29.5,21 Z" />
+
+    <!-- Wood grain: dark wavy streaks (GrainDark @ .55) -->
+    <path android:strokeColor="#FF38261A" android:strokeAlpha="0.55" android:strokeWidth="1.7"
+        android:pathData="M27,21 C25,33 29,45 27,57 C25,69 29,77 27,87" />
+    <path android:strokeColor="#FF38261A" android:strokeAlpha="0.55" android:strokeWidth="1.5"
+        android:pathData="M41,21 C39,32 43,44 41,56 C39,68 43,78 41,87" />
+    <path android:strokeColor="#FF38261A" android:strokeAlpha="0.5" android:strokeWidth="1.7"
+        android:pathData="M63,21 C61,33 65,45 63,57 C61,69 65,77 63,87" />
+    <path android:strokeColor="#FF38261A" android:strokeAlpha="0.55" android:strokeWidth="1.5"
+        android:pathData="M81,21 C79,32 83,44 81,56 C79,68 83,78 81,87" />
+    <!-- Wood grain: light figure sheen (GrainLight @ .30) -->
+    <path android:strokeColor="#FF8A6A4E" android:strokeAlpha="0.30" android:strokeWidth="1.2"
+        android:pathData="M34,21 C32,34 36,46 34,58 C32,70 36,78 34,87" />
+    <path android:strokeColor="#FF8A6A4E" android:strokeAlpha="0.30" android:strokeWidth="1.2"
+        android:pathData="M55,21 C53,33 57,45 55,57 C53,69 57,77 55,87" />
+    <path android:strokeColor="#FF8A6A4E" android:strokeAlpha="0.30" android:strokeWidth="1.2"
+        android:pathData="M72,21 C70,34 74,46 72,58 C70,70 74,78 72,87" />
 
     <!-- Vinyl disc: deep-black body with a faint rim so the edge reads -->
     <path

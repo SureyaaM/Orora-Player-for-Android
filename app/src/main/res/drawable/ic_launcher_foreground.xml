@@ -1,10 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Adaptive-icon FOREGROUND layer (108dp canvas, mark inside the 72dp safe
-  zone = 18..90). Record-player mark tinted with the app default accent
-  (Orora Player cyan #00E5FF, per Settings.Presets) over the deep-black background
-  layer. Same silhouette language as the in-app Turntable: square plinth,
-  grooved disc, tonearm at rest ~157°. Geometry mirrors ic_record_mark.xml.
+  Orora Player record-player mark — round-8 item 2: the mark must look exactly
+  like the in-app Turntable, so the plinth is now WOOD (base #5C4030 with
+  deterministic wavy grain streaks, dark + light, and bevel highlights — the
+  same token set as Turntable.kt's WoodBase/GrainDark/GrainLight/Bevel*), not
+  the flat dark panel of the previous revision. Disc, grooves, label and
+  tonearm keep the verified Turntable geometry (108 canvas, mark inside the
+  72dp adaptive safe zone 18..90):
+    plinth  square (18,18)-(90,90), 10dp corners, wood fill + grain
+    disc    center (51,54), rim R 23.5 (~65% of deck, slightly left of center)
+    grooves 4 concentric rings, accent cyan at low alpha
+    label   accent-cyan center label + black spindle dot
+    arm     tapered quad, pivot (84.5,29.1) upper-right, θ=157° (y-down),
+            accent needle tip resting mid-groove
+  Standalone vector: literal colors only, NO theme attributes — safe from
+  notifications (R.drawable.ic_record_mark), splash and launcher foreground.
+  Default accent per Settings.Presets ("orora") = #00E5FF.
 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
@@ -12,14 +23,38 @@
     android:viewportWidth="108"
     android:viewportHeight="108">
 
-    <!-- Plinth: panel #101216 with the 1dp warm-brown edge stroke -->
+    <!-- Plinth: WOOD base (Turntable WoodBase) with warm-brown edge -->
     <path
-        android:fillColor="#FF101216"
-        android:strokeColor="#FF5E452A"
-        android:strokeWidth="1"
+        android:fillColor="#FF5C4030"
+        android:strokeColor="#FF241710"
+        android:strokeWidth="1.4"
         android:pathData="M28,18 H80 A10,10 0 0 1 90,28 V80 A10,10 0 0 1 80,90 H28 A10,10 0 0 1 18,80 V28 A10,10 0 0 1 28,18 Z" />
 
-    <!-- Vinyl disc: deep-black body with a faint rim -->
+    <!-- Inner bevel highlight (BevelLight, quiet) -->
+    <path
+        android:strokeColor="#FF9A7A5C"
+        android:strokeAlpha="0.28"
+        android:strokeWidth="1"
+        android:pathData="M29.5,21 H78.5 A8,8 0 0 1 86.5,29 V79 A8,8 0 0 1 78.5,87 H29.5 A8,8 0 0 1 21.5,79 V29 A8,8 0 0 1 29.5,21 Z" />
+
+    <!-- Wood grain: dark wavy streaks (GrainDark @ .55) -->
+    <path android:strokeColor="#FF38261A" android:strokeAlpha="0.55" android:strokeWidth="1.7"
+        android:pathData="M27,21 C25,33 29,45 27,57 C25,69 29,77 27,87" />
+    <path android:strokeColor="#FF38261A" android:strokeAlpha="0.55" android:strokeWidth="1.5"
+        android:pathData="M41,21 C39,32 43,44 41,56 C39,68 43,78 41,87" />
+    <path android:strokeColor="#FF38261A" android:strokeAlpha="0.5" android:strokeWidth="1.7"
+        android:pathData="M63,21 C61,33 65,45 63,57 C61,69 65,77 63,87" />
+    <path android:strokeColor="#FF38261A" android:strokeAlpha="0.55" android:strokeWidth="1.5"
+        android:pathData="M81,21 C79,32 83,44 81,56 C79,68 83,78 81,87" />
+    <!-- Wood grain: light figure sheen (GrainLight @ .30) -->
+    <path android:strokeColor="#FF8A6A4E" android:strokeAlpha="0.30" android:strokeWidth="1.2"
+        android:pathData="M34,21 C32,34 36,46 34,58 C32,70 36,78 34,87" />
+    <path android:strokeColor="#FF8A6A4E" android:strokeAlpha="0.30" android:strokeWidth="1.2"
+        android:pathData="M55,21 C53,33 57,45 55,57 C53,69 57,77 55,87" />
+    <path android:strokeColor="#FF8A6A4E" android:strokeAlpha="0.30" android:strokeWidth="1.2"
+        android:pathData="M72,21 C70,34 74,46 72,58 C70,70 74,78 72,87" />
+
+    <!-- Vinyl disc: deep-black body with a faint rim so the edge reads -->
     <path
         android:fillColor="#FF000000"
         android:strokeColor="#FF23262C"
@@ -27,26 +62,28 @@
         android:pathData="M27.5,54 a23.5,23.5 0 1,0 47,0 a23.5,23.5 0 1,0 -47,0 Z" />
 
     <!-- Grooves: concentric rings in the default accent, quiet alpha -->
-    <path
-        android:strokeColor="#FF00E5FF"
-        android:strokeAlpha="0.40"
-        android:strokeWidth="0.9"
-        android:pathData="M42,54 a9,9 0 1,0 18,0 a9,9 0 1,0 -18,0 Z" />
-    <path
-        android:strokeColor="#FF00E5FF"
-        android:strokeAlpha="0.34"
-        android:strokeWidth="0.9"
-        android:pathData="M38,54 a13,13 0 1,0 26,0 a13,13 0 1,0 -26,0 Z" />
-    <path
-        android:strokeColor="#FF00E5FF"
-        android:strokeAlpha="0.28"
-        android:strokeWidth="0.9"
-        android:pathData="M34,54 a17,17 0 1,0 34,0 a17,17 0 1,0 -34,0 Z" />
-    <path
-        android:strokeColor="#FF00E5FF"
-        android:strokeAlpha="0.22"
-        android:strokeWidth="0.9"
-        android:pathData="M30,54 a21,21 0 1,0 42,0 a21,21 0 1,0 -42,0 Z" />
+    <group>
+        <path
+            android:strokeColor="#FF00E5FF"
+            android:strokeAlpha="0.40"
+            android:strokeWidth="0.9"
+            android:pathData="M42,54 a9,9 0 1,0 18,0 a9,9 0 1,0 -18,0 Z" />
+        <path
+            android:strokeColor="#FF00E5FF"
+            android:strokeAlpha="0.34"
+            android:strokeWidth="0.9"
+            android:pathData="M38,54 a13,13 0 1,0 26,0 a13,13 0 1,0 -26,0 Z" />
+        <path
+            android:strokeColor="#FF00E5FF"
+            android:strokeAlpha="0.28"
+            android:strokeWidth="0.9"
+            android:pathData="M34,54 a17,17 0 1,0 34,0 a17,17 0 1,0 -34,0 Z" />
+        <path
+            android:strokeColor="#FF00E5FF"
+            android:strokeAlpha="0.22"
+            android:strokeWidth="0.9"
+            android:pathData="M30,54 a21,21 0 1,0 42,0 a21,21 0 1,0 -42,0 Z" />
+    </group>
 
     <!-- Center label (accent) + spindle dot -->
     <path
@@ -56,19 +93,22 @@
         android:fillColor="#FF000000"
         android:pathData="M49,54 a2,2 0 1,0 4,0 a2,2 0 1,0 -4,0 Z" />
 
-    <!-- Tonearm: tapered quad, pivot upper-right, resting at ~157° -->
+    <!-- Tonearm: tapered quad from the upper-right pivot, resting at ~157° -->
     <path
         android:fillColor="#FF8A94A6"
         android:pathData="M83.56,26.89 L44.03,45.0 L44.97,47.2 L85.44,31.31 Z" />
+    <!-- Headshell highlight over the last ~20% of the arm -->
     <path
         android:strokeColor="#FFE8EDF5"
         android:strokeAlpha="0.55"
         android:strokeWidth="3.6"
         android:strokeLineCap="round"
         android:pathData="M52.5,42.7 L44.5,46.1" />
+    <!-- Accent needle point at the arm tip -->
     <path
         android:fillColor="#FF00E5FF"
         android:pathData="M42.8,46.1 a1.7,1.7 0 1,0 3.4,0 a1.7,1.7 0 1,0 -3.4,0 Z" />
+    <!-- Pivot hub: grey base with a black center pin -->
     <path
         android:fillColor="#FF8A94A6"
         android:pathData="M81.1,29.1 a3.4,3.4 0 1,0 6.8,0 a3.4,3.4 0 1,0 -6.8,0 Z" />

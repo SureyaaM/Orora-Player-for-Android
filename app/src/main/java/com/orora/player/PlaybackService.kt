@@ -288,34 +288,39 @@ class PlaybackService : Service() {
             this, action.hashCode(),
             Intent(this, PlaybackService::class.java).setAction(action), flags
         )
+        // Round-8 item 7: fill the custom RemoteViews card.
+        val rv = android.widget.RemoteViews(packageName, R.layout.orora_notification)
+        rv.setTextViewText(R.id.orora_notif_title, title)
+        rv.setTextViewText(
+            R.id.orora_notif_subtitle,
+            if (artist != null) "$artist · ${if (playing) "Playing" else "Paused"}"
+            else if (playing) "Playing" else "Paused"
+        )
+        rv.setProgressBar(R.id.orora_notif_progress, progressCur, progressMax, progressIndeterminate)
+        rv.setImageViewResource(
+            R.id.orora_notif_playpause,
+            if (playing) R.drawable.ic_notif_pause else R.drawable.ic_notif_play
+        )
+        rv.setOnClickPendingIntent(R.id.orora_notif_prev, pi(ACTION_PREV))
+        rv.setOnClickPendingIntent(R.id.orora_notif_next, pi(ACTION_NEXT))
+        rv.setOnClickPendingIntent(R.id.orora_notif_playpause, pi(ACTION_PLAY_PAUSE))
         val contentIntent = PendingIntent.getActivity(
             this, 0,
             packageManager.getLaunchIntentForPackage(packageName) ?: Intent(this, MainActivity::class.java),
             flags
         )
         val b = NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle(title)
-            .setContentText(
-                if (artist != null) "$artist · ${if (playing) "Playing" else "Paused"}"
-                else if (playing) "Playing" else "Paused"
-            )
-            // Small icon = monochrome vinyl silhouette (status-bar tint surface);
-            // large icon = the full record-player mark (the card's album-art slot).
             .setSmallIcon(R.drawable.ic_notification_record)
             .setLargeIcon(largeIcon)
             .setContentIntent(contentIntent)
             .setOngoing(true)
             .setVisibility(Notification.VISIBILITY_PUBLIC)
-            .setProgress(progressMax, progressCur, progressIndeterminate)
-            // Item 9 transport row: Previous / Play-Pause / Next — icons + text,
-            // routed through the SAME service actions the old text-only buttons
-            // used, so action handling is untouched.
-            .addAction(R.drawable.ic_notif_prev, "Previous", pi(ACTION_PREV))
-            .addAction(
-                if (playing) R.drawable.ic_notif_pause else R.drawable.ic_notif_play,
-                if (playing) "Pause" else "Play", pi(ACTION_PLAY_PAUSE)
-            )
-            .addAction(R.drawable.ic_notif_next, "Next", pi(ACTION_NEXT))
+            // Round-8 item 7: CUSTOM RemoteViews layout — logo + song name on
+            // top, prev | progress | next on one row, play/pause centered below.
+            // The framework's addAction row (text buttons at the bottom) is gone.
+            .setCustomContentView(rv)
+            .setCustomHeadsUpContentView(rv)
+            .setStyle(NotificationCompat.DecoratedCustomViewStyle())
         return b.build()
     }
 }
