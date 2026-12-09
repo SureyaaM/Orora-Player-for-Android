@@ -1,107 +1,120 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Round-8 item 7: the media notification as a CUSTOM RemoteViews layout —
-     logo + song name on top, prev | progress | next on one row (item 7),
-     play/pause centered below it. The standard addAction row is gone. -->
+<!-- Round-11 item 6: media notification with seekbar, time labels, and icon-only transport controls.
+     Row structure: [art | title / subtitle / elapsed—seekbar—total / prev—play-pause—next].
+     Platform notification actions are kept for MIUI compatibility but the in-layout controls
+     provide a richer UI on non-MIUI devices. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:orientation="vertical"
-    android:paddingStart="12dp"
-    android:paddingEnd="12dp"
-    android:paddingTop="8dp"
-    android:paddingBottom="6dp">
+    android:orientation="horizontal"
+    android:paddingStart="14dp"
+    android:paddingEnd="14dp"
+    android:paddingTop="10dp"
+    android:paddingBottom="10dp">
 
+    <!-- Left column: record-player art, sized to the text block's height -->
+    <ImageView
+        android:id="@+id/orora_notif_art"
+        android:layout_width="64dp"
+        android:layout_height="64dp"
+        android:scaleType="fitCenter"
+        android:src="@drawable/ic_record_mark"
+        android:contentDescription="@null" />
+
+    <!-- Right column: title / subtitle / progress / controls -->
     <LinearLayout
-        android:layout_width="match_parent"
+        android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:orientation="horizontal"
-        android:gravity="center_vertical">
+        android:layout_weight="1"
+        android:layout_marginStart="12dp"
+        android:orientation="vertical">
 
-        <ImageView
-            android:id="@+id/orora_notif_art"
-            android:layout_width="48dp"
-            android:layout_height="48dp"
-            android:src="@drawable/ic_record_mark"
-            android:contentDescription="@null" />
+        <TextView
+            android:id="@+id/orora_notif_title"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:maxLines="1"
+            android:ellipsize="end"
+            android:textColor="?android:attr/textColorPrimary"
+            android:textSize="14sp" />
 
+        <TextView
+            android:id="@+id/orora_notif_subtitle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:maxLines="1"
+            android:ellipsize="end"
+            android:textColor="?android:attr/textColorSecondary"
+            android:textSize="12sp" />
+
+        <!-- elapsed | ONE long seek bar | total -->
         <LinearLayout
-            android:layout_width="0dp"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:layout_marginStart="10dp"
-            android:orientation="vertical">
+            android:layout_marginTop="6dp"
+            android:orientation="horizontal"
+            android:gravity="center_vertical">
 
             <TextView
-                android:id="@+id/orora_notif_title"
-                android:layout_width="match_parent"
+                android:id="@+id/orora_notif_elapsed"
+                android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:maxLines="1"
-                android:ellipsize="end"
-                android:textColor="?android:attr/textColorPrimary"
-                android:textSize="14sp" />
-
-            <TextView
-                android:id="@+id/orora_notif_subtitle"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:maxLines="1"
-                android:ellipsize="end"
                 android:textColor="?android:attr/textColorSecondary"
-                android:textSize="12sp" />
+                android:textSize="11sp"
+                android:text="0:00" />
+
+            <ProgressBar
+                android:id="@+id/orora_notif_progress"
+                style="?android:attr/progressBarStyleHorizontal"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:layout_marginStart="8dp"
+                android:layout_marginEnd="8dp"
+                android:max="1000" />
+
+            <TextView
+                android:id="@+id/orora_notif_total"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:textColor="?android:attr/textColorSecondary"
+                android:textSize="11sp"
+                android:text="" />
         </LinearLayout>
-    </LinearLayout>
 
-    <!-- item 7: prev icon | progress bar | next icon -->
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="4dp"
-        android:orientation="horizontal"
-        android:gravity="center_vertical">
-
-        <ImageButton
-            android:id="@+id/orora_notif_prev"
-            android:layout_width="40dp"
-            android:layout_height="40dp"
-            android:background="?android:attr/selectableItemBackgroundBorderless"
-            android:src="@drawable/ic_notif_prev"
-            android:tint="?android:attr/textColorSecondary"
-            android:contentDescription="@null" />
-
-        <ProgressBar
-            android:id="@+id/orora_notif_progress"
-            style="?android:attr/progressBarStyleHorizontal"
-            android:layout_width="0dp"
+        <!-- Round-11 item 6: icon-only transport controls (prev/play-pause/next) -->
+        <LinearLayout
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:layout_marginStart="6dp"
-            android:layout_marginEnd="6dp"
-            android:max="100" />
+            android:layout_marginTop="8dp"
+            android:orientation="horizontal"
+            android:gravity="center">
 
-        <ImageButton
-            android:id="@+id/orora_notif_next"
-            android:layout_width="40dp"
-            android:layout_height="40dp"
-            android:background="?android:attr/selectableItemBackgroundBorderless"
-            android:src="@drawable/ic_notif_next"
-            android:tint="?android:attr/textColorSecondary"
-            android:contentDescription="@null" />
-    </LinearLayout>
+            <ImageButton
+                android:id="@+id/orora_notif_prev"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:background="?android:attr/selectableItemBackgroundBorderless"
+                android:src="@drawable/ic_notif_prev"
+                android:contentDescription="Previous" />
 
-    <!-- item 7: play/pause centered -->
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="horizontal"
-        android:gravity="center">
+            <ImageButton
+                android:id="@+id/orora_notif_play_pause"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:layout_marginStart="32dp"
+                android:layout_marginEnd="32dp"
+                android:background="?android:attr/selectableItemBackgroundBorderless"
+                android:src="@drawable/ic_notif_play"
+                android:contentDescription="Play/Pause" />
 
-        <ImageButton
-            android:id="@+id/orora_notif_playpause"
-            android:layout_width="48dp"
-            android:layout_height="48dp"
-            android:background="?android:attr/selectableItemBackgroundBorderless"
-            android:src="@drawable/ic_notif_pause"
-            android:tint="?android:attr/textColorPrimary"
-            android:contentDescription="@null" />
+            <ImageButton
+                android:id="@+id/orora_notif_next"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:background="?android:attr/selectableItemBackgroundBorderless"
+                android:src="@drawable/ic_notif_next"
+                android:contentDescription="Next" />
+        </LinearLayout>
     </LinearLayout>
 </LinearLayout>

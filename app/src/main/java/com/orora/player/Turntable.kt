@@ -1,6 +1,11 @@
 package com.orora.player
 
 import android.os.SystemClock
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationVector1D
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.Easing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -10,6 +15,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLifecycleOwner
@@ -22,9 +28,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.drawscope.translate
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -32,6 +42,29 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
 import kotlin.random.Random
+
+// ── Round-10 issue 10: macOS record-swap choreography (TransportStrip.swift
+// TurntableState 177-251). Exact timeline ported 1:1 — the needle lifts to
+// 0.55, returns to parked, the OLD record slides out left in two eased steps
+// (-0.55 → -1), jumps unseen to +1 (the NEW record, off-deck right) and
+// slides in (1 → 0.45 → 0), then the needle settles 0.45 → 0. The platter
+// ring stays fixed to the deck while the record slides over it. Music keeps
+// playing underneath; the sequence is one cancellable job, so a fast skip
+// cancels mid-flight and never shows two records. settle() = first-ever play
+// of a session (needle 1 → 0, easeInOut 0.25 s). rest() = stop/idle (needle
+// → 1 easeOut 0.3 s, slide = 0, rotation = 0). Spin stays the Android
+// envelope (72°/s CCW full speed) — the macOS 200°/s constant rate is NOT
+// ported; only the swap choreography is, per the brief.
+private val SwapEaseOut = CubicBezierEasing(0f, 0f, 0.58f, 1f)     // SwiftUI .easeOut
+private val SwapEaseInOut = CubicBezierEasing(0.42f, 0f, 0.58f, 1f) // SwiftUI .easeInOut
+
+// One cancellable job owns the needle/slide choreography; `kind` lets the
+// playback-transition effect tell a swap (owns the needle until it lands)
+// from a settle/rest (which a play/pause transition may cancel).
+private class SwapSeq {
+    var job: Job? = null
+    var kind: String = ""   // "swap" | "settle" | "rest" | ""
+}
 
 // ── Round-5 change 2: wood-grain plinth ──────────────────────────────────────
 // Warm brown base with deterministic pseudo-random grain streaks — subtle and
@@ -155,14 +188,19 @@ fun Turntable(isPlaying: Boolean, accent: Color, gyroTilt: FloatState, modifier:
     // τ≈0.16 s → spin settles in ~0.5 s; τ≈0.22 s → needle drop/lift in ~0.7 s.
     var speed by remember { mutableFloatStateOf(0f) }
     var needle by remember { mutableFloatStateOf(1f) }
-    // Item 7 (feedback round 7): macOS-style track swap. The CALLER no longer
-    // remounts this composable on track change (the old key()/AnimatedContent
-    // slid the whole record out of the tile — "the record itself is changing").
-    // Instead trackId flips swapLift for ~120ms: the envelope lifts the needle
-    // OFF the groove, the deck re-arms under the lifted needle, then the needle
-    // drops back. The disc never leaves the plinth.
-    var swapLift by remember { mutableFloatStateOf(0f) }
+    // Round-10 item 10: macOS record-swap choreography (TransportStrip.swift
+    // TurntableState.swap(), 177-251). The OLD round-7 swap only lifted the
+    // needle for 120ms — "the record is not being changed". Now the record
+    // itself leaves the deck and a new one slides in under a lifted needle
+    // while the music keeps playing. `slide` is deck-widths of horizontal
+    // offset (-1 = fully out left, +1 = fully out right, 0 = on deck); the
+    // swap job owns needle+slide while it runs and is cancellable, so a fast
+    // skip cancels mid-flight and never shows two records.
+    var slide by remember { mutableFloatStateOf(0f) }
+    var swapRunning by remember { mutableStateOf(false) }
     var firstSwap by remember { mutableStateOf(true) }
+    val swapScope = rememberCoroutineScope()
+    val swapJob = remember { arrayOfNulls<Job>(1) }
     // Optimization (feedback round 7): backgrounded → the spin/needle loop
     // parks entirely; on return it re-arms from the current envelope state.
     var active by remember { mutableStateOf(true) }
@@ -177,9 +215,64 @@ fun Turntable(isPlaying: Boolean, accent: Color, gyroTilt: FloatState, modifier:
     }
     LaunchedEffect(trackId) {
         if (firstSwap) { firstSwap = false; return@LaunchedEffect }
-        swapLift = 1f
-        delay(120)
-        swapLift = 0f
+        swapJob[0]?.cancel()
+        if (trackId == 0L) {
+            // Round-10 item 10: STOP/IDLE is a REST, not a swap. Swapping on
+            // trackId->0 ran the out-slide while the EOF handler restored the
+            // loaded track, cancelling mid-jump and leaving the deck EMPTY
+            // until the next play. macOS rest(): record back to center,
+            // needle parks off-disc (easeOut 0.3 s).
+            slide = 0f
+            swapRunning = true
+            swapJob[0] = swapScope.launch {
+                val from = needle
+                val steps = 18
+                for (k in 1..steps) {
+                    needle = from + (1f - from) * SwapEaseOut.transform(k.toFloat() / steps)
+                    delay(16L)
+                }
+                needle = 1f
+                swapRunning = false
+            }
+            return@LaunchedEffect
+        }
+        swapRunning = true
+        swapJob[0] = swapScope.launch {
+            // Exact macOS timeline — durations and easings verbatim from
+            // TransportStrip.swift swap(): needle lifts to 0.55 and parks, the
+            // OLD record slides out left in two eased steps, jumps unseen to +1
+            // (the NEW record off-deck right), slides in (1 → 0.45 → 0) while
+            // the needle half-drops, then settles onto the groove.
+            suspend fun tweenNeedle(target: Float, ms: Int, ease: Easing) {
+                val from = needle
+                val steps = max(1, ms / 16)
+                for (k in 1..steps) {
+                    needle = from + (target - from) * ease.transform(k.toFloat() / steps)
+                    delay(16L)
+                }
+                needle = target
+            }
+            suspend fun tweenSlide(target: Float, ms: Int, ease: Easing) {
+                val from = slide
+                val steps = max(1, ms / 16)
+                for (k in 1..steps) {
+                    slide = from + (target - from) * ease.transform(k.toFloat() / steps)
+                    delay(16L)
+                }
+                slide = target
+            }
+            tweenNeedle(0.55f, 80, SwapEaseOut)
+            tweenNeedle(1f, 80, SwapEaseOut)
+            tweenSlide(-0.55f, 100, SwapEaseInOut)
+            tweenSlide(-1f, 100, SwapEaseInOut)
+            slide = 1f
+            tweenSlide(0.45f, 100, SwapEaseOut)
+            tweenNeedle(0.45f, 100, SwapEaseInOut)
+            tweenSlide(0f, 100, SwapEaseOut)
+            tweenNeedle(0f, 80, SwapEaseInOut)
+            tweenNeedle(0f, 80, SwapEaseInOut)
+            swapRunning = false
+        }
     }
 
     // dt-scaled loop (same pattern as the visualizer loops): ~60 fps ticks,
@@ -198,11 +291,13 @@ fun Turntable(isPlaying: Boolean, accent: Color, gyroTilt: FloatState, modifier:
             val dt = ((nowMs - lastMs) / 1000.0).coerceIn(0.0, 1.0 / 15.0).toFloat()
             lastMs = nowMs
             val kSpeed = (1.0 - Math.exp(-dt / 0.16)).toFloat()
-            val targetNeedle = if (isPlaying && swapLift < 0.5f) 0f else 1f
-            val tauNeedle = if (swapLift >= 0.5f) 0.10 else 0.22
+            // Round-10 item 10: while the swap job runs it OWNS needle+slide;
+            // the envelope only re-arms needle between swaps (play/pause settle).
+            val targetNeedle = if (isPlaying) 0f else 1f
+            val tauNeedle = 0.22
             val kNeedle = (1.0 - Math.exp(-dt / tauNeedle)).toFloat()
             speed += (targetSpeed - speed) * kSpeed
-            needle += (targetNeedle - needle) * kNeedle
+            if (!swapRunning) needle += (targetNeedle - needle) * kNeedle
             if (speed > 0.002f) {
                 angle = (angle - speed * 72f * dt) % 360f   // CCW at ~72°/s full speed
                 if (angle < 0f) angle += 360f
@@ -248,7 +343,22 @@ fun Turntable(isPlaying: Boolean, accent: Color, gyroTilt: FloatState, modifier:
         drawPath(plinthCache.base, BevelDark, style = Stroke(width = max(0.75f, s * 0.022f)))
         drawPath(plinthCache.bevelInner, BevelLight, style = Stroke(width = max(0.5f, s * 0.01f)))
 
+        // ── Round-11 item 7: white/light circle (platter visible) when record is off-deck ──
+        if (slide != 0f) {
+            // When record is sliding out/in, draw the platter so the turntable looks empty
+            drawCircle(
+                color = Color.White.copy(alpha = 0.85f),
+                radius = discR * 0.95f,
+                center = discC
+            )
+        }
+
         // ── Spinning platter (everything below rotates around the disc center) ──
+        // Round-10 item 10: on a track change the record SLIDES over the deck
+        // (slide = deck-widths of offset); clipped to the plinth so it vanishes
+        // past the deck edge exactly like the macOS 52pt deck clip.
+        clipPath(plinthCache.base) {
+        translate(slide * s * 0.85f, 0f) {
         rotate(angle, pivot = discC) {
             // Disc body — EXACTLY #000000 deep-black vinyl (round-5 change 2);
             // the faint rim stroke keeps the edge readable against the wood.
@@ -291,6 +401,8 @@ fun Turntable(isPlaying: Boolean, accent: Color, gyroTilt: FloatState, modifier:
                 style = Stroke(width = max(0.5f, s * 0.009f)),
             )
         }
+        }   // slide translate
+        }   // plinth clip
 
         // ── Tonearm (static except the gyro nudge — never inherits disc spin) ──
         // Sensor read happens HERE, in the draw scope: no composition invalidation.

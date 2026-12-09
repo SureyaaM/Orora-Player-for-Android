@@ -75,6 +75,11 @@ class Settings(context: Context) {
     var blendSecs: Double get() = prefs.getFloat("blendSecs", 1.2f).toDouble(); set(v) = prefs.edit().putFloat("blendSecs", v.toFloat()).apply()
     var repeatRaw: Int get() = prefs.getInt("repeatRaw", 0); set(v) = prefs.edit().putInt("repeatRaw", v).apply()
 
+    // Round-9 issue 10: the last played track, remembered across launches.
+    // The library restore shows its title + duration; Play loads and starts it.
+    var lastTrackUri: String get() = prefs.getString("lastTrackUri", "") ?: ""; set(v) = prefs.edit().putString("lastTrackUri", v).apply()
+    var lastTrackName: String get() = prefs.getString("lastTrackName", "") ?: ""; set(v) = prefs.edit().putString("lastTrackName", v).apply()
+
     var repeatMode: RepeatMode get() = RepeatMode.fromRaw(repeatRaw)
         set(v) { repeatRaw = v.ordinal } // raw values match enum order: off=0, all=1, one=2
 

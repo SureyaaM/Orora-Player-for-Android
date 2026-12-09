@@ -23,7 +23,6 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Tab
@@ -83,6 +82,10 @@ fun OptionsSheet(
         ) {
             // The detent drag rides ONLY the label block: putting pointerInput
             // on the whole header row made the ⋮ button unreliable (item 6).
+            // Round-10 item 3: the duplicate ⋮ overflow IconButton that used to
+            // sit at the END of this header is REMOVED — it mirrored the main
+            // card's overflow icon (user screenshot: "Remove this"). Closing the
+            // sheet stays available via the detent drag (headerModifier) and BACK.
             Box(modifier = Modifier.weight(1f).then(headerModifier)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Rounded.Palette, contentDescription = null, tint = accent, modifier = Modifier.size(15.dp))
@@ -95,14 +98,6 @@ fun OptionsSheet(
                         ),
                     )
                 }
-            }
-            IconButton(onClick = onOptionsClose, modifier = Modifier.size(40.dp)) {
-                Icon(
-                    Icons.Rounded.MoreVert,
-                    contentDescription = "Close panel",
-                    tint = OptTextMuted,
-                    modifier = Modifier.size(18.dp),
-                )
             }
         }
         ThemesTab(

@@ -11,6 +11,7 @@ import android.media.MediaMetadata
 import android.media.session.MediaSession
 import android.media.session.PlaybackState
 import android.os.Build
+import android.os.Bundle
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
@@ -288,39 +289,94 @@ class PlaybackService : Service() {
             this, action.hashCode(),
             Intent(this, PlaybackService::class.java).setAction(action), flags
         )
-        // Round-8 item 7: fill the custom RemoteViews card.
+        // Round-9 item 8: fill the custom RemoteViews card — art + title/artist,
+        // ONE long seek bar flanked by elapsed (left) and total (right) labels.
+        // Round-10 item 2: the in-layout prev/play-pause/next button row is GONE
+        // from orora_notification.xml — MIUI drops custom-view controls, so the
+        // buttons now ride as PLATFORM actions (below) which the system renders
+        // in the shade/lockscreen no matter what the custom view does.
         val rv = android.widget.RemoteViews(packageName, R.layout.orora_notification)
         rv.setTextViewText(R.id.orora_notif_title, title)
-        rv.setTextViewText(
-            R.id.orora_notif_subtitle,
-            if (artist != null) "$artist · ${if (playing) "Playing" else "Paused"}"
-            else if (playing) "Playing" else "Paused"
-        )
-        rv.setProgressBar(R.id.orora_notif_progress, progressCur, progressMax, progressIndeterminate)
+        // Round-11 item 6: subtitle shows artist only (no "Playing"/"Paused" text —
+        // user infers state from the play/pause icon in the notification controls).
+        rv.setTextViewText(R.id.orora_notif_subtitle, artist ?: "")
+        // BUG FIX (round-9): RemoteViews.setProgressBar is (id, MAX, progress,
+        // indeterminate) — the old call passed them swapped, so max=position
+        // and the bar rendered empty/wrong ("seek bar missing").
+        rv.setProgressBar(R.id.orora_notif_progress, progressMax, progressCur, progressIndeterminate)
+        rv.setTextViewText(R.id.orora_notif_elapsed, formatTimeMs(if (pos >= 0) pos else 0L))
+        rv.setTextViewText(R.id.orora_notif_total, if (dur > 0) formatTimeMs(dur) else "")
+        // Round-11 item 6: wire the in-layout icon buttons to the same service actions
+        // as the platform notification actions. On MIUI the custom view controls may be
+        // dropped by the system template, but on non-MIUI devices they provide a richer UI.
+        rv.setOnClickPendingIntent(R.id.orora_notif_prev, pi(ACTION_PREV))
+        rv.setOnClickPendingIntent(R.id.orora_notif_play_pause, pi(ACTION_PLAY_PAUSE))
+        rv.setOnClickPendingIntent(R.id.orora_notif_next, pi(ACTION_NEXT))
+        // Set the correct play/pause icon based on current state
         rv.setImageViewResource(
-            R.id.orora_notif_playpause,
+            R.id.orora_notif_play_pause,
             if (playing) R.drawable.ic_notif_pause else R.drawable.ic_notif_play
         )
-        rv.setOnClickPendingIntent(R.id.orora_notif_prev, pi(ACTION_PREV))
-        rv.setOnClickPendingIntent(R.id.orora_notif_next, pi(ACTION_NEXT))
-        rv.setOnClickPendingIntent(R.id.orora_notif_playpause, pi(ACTION_PLAY_PAUSE))
         val contentIntent = PendingIntent.getActivity(
             this, 0,
             packageManager.getLaunchIntentForPackage(packageName) ?: Intent(this, MainActivity::class.java),
             flags
         )
+        // Round-10 item 2: PLATFORM actions — previous / play-pause (icon+title) /
+        // next. These survive MIUI's system-rendered template; setShowActionsIn-
+        // CompactView keeps all three visible in the collapsed shade + lockscreen.
+        val prevAction = NotificationCompat.Action(
+            R.drawable.ic_notif_prev, "Previous", pi(ACTION_PREV)
+        )
+        val playPauseAction = NotificationCompat.Action(
+            if (playing) R.drawable.ic_notif_pause else R.drawable.ic_notif_play,
+            if (playing) "Pause" else "Play",
+            pi(ACTION_PLAY_PAUSE)
+        )
+        val nextAction = NotificationCompat.Action(
+            R.drawable.ic_notif_next, "Next", pi(ACTION_NEXT)
+        )
         val b = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification_record)
             .setLargeIcon(largeIcon)
             .setContentIntent(contentIntent)
-            .setOngoing(true)
+            // Round-10 item 2: ongoing ONLY while playing — a paused notification
+            // stays dismissible; the ticker re-posts it on state changes anyway.
+            .setOngoing(playing)
             .setVisibility(Notification.VISIBILITY_PUBLIC)
-            // Round-8 item 7: CUSTOM RemoteViews layout — logo + song name on
-            // top, prev | progress | next on one row, play/pause centered below.
-            // The framework's addAction row (text buttons at the bottom) is gone.
+            // Round-10 item 2: category "media" (literal — NotificationCompat
+            // exposes no CATEGORY_MEDIA constant) so system renderers treat it
+            // as a media card.
+            .setCategory("media")
+            // Template fallback (MIUI/system renderers ignore the custom view):
+            // title + subtitle carry the same text the card shows.
+            .setContentTitle(title)
+            .setContentText(artist ?: "")
+            // Round-9 item 8: the custom RemoteViews card IS the notification —
+            // NO DecoratedCustomViewStyle. The decorated wrapper added the
+            // system's own art slot (the SECOND logo at the right corner) and
+            // rescaled the custom card (the missing seek bar).
             .setCustomContentView(rv)
             .setCustomHeadsUpContentView(rv)
-            .setStyle(NotificationCompat.DecoratedCustomViewStyle())
+            .addAction(prevAction)
+            .addAction(playPauseAction)
+            .addAction(nextAction)
+            // Round-10 item 2: show all three actions in the collapsed shade +
+            // lockscreen. The core AAR resolved in this build lacks the
+            // setShowActionsInCompactView convenience, so replicate exactly
+            // what it does internally: an int array of action indices under
+            // Notification.EXTRA_COMPACT_ACTIONS ("android.compactActions"),
+            // which the framework notification renderer reads.
+            .addExtras(Bundle().apply {
+                putIntArray(Notification.EXTRA_COMPACT_ACTIONS, intArrayOf(0, 1, 2))
+            })
         return b.build()
+    }
+
+    /** Round-9 item 8: m:ss for the elapsed/total labels flanking the bar. */
+    private fun formatTimeMs(ms: Long): String {
+        if (ms <= 0L) return ""
+        val s = ms / 1000
+        return "%d:%02d".format(s / 60, s % 60)
     }
 }

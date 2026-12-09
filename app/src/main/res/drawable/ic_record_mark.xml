@@ -37,22 +37,32 @@
         android:strokeWidth="1"
         android:pathData="M29.5,21 H78.5 A8,8 0 0 1 86.5,29 V79 A8,8 0 0 1 78.5,87 H29.5 A8,8 0 0 1 21.5,79 V29 A8,8 0 0 1 29.5,21 Z" />
 
-    <!-- Wood grain: dark wavy streaks (GrainDark @ .55) -->
+    <!-- Wood grain: dark wavy streaks (GrainDark @ .55) — 8 streaks to match Turntable's density -->
     <path android:strokeColor="#FF38261A" android:strokeAlpha="0.55" android:strokeWidth="1.7"
-        android:pathData="M27,21 C25,33 29,45 27,57 C25,69 29,77 27,87" />
+        android:pathData="M25,21 C23,33 27,45 25,57 C23,69 27,77 25,87" />
     <path android:strokeColor="#FF38261A" android:strokeAlpha="0.55" android:strokeWidth="1.5"
+        android:pathData="M33,21 C31,32 35,44 33,56 C31,68 35,78 33,87" />
+    <path android:strokeColor="#FF38261A" android:strokeAlpha="0.55" android:strokeWidth="1.7"
         android:pathData="M41,21 C39,32 43,44 41,56 C39,68 43,78 41,87" />
-    <path android:strokeColor="#FF38261A" android:strokeAlpha="0.5" android:strokeWidth="1.7"
+    <path android:strokeColor="#FF38261A" android:strokeAlpha="0.5" android:strokeWidth="1.6"
+        android:pathData="M49,21 C47,33 51,45 49,57 C47,69 51,77 49,87" />
+    <path android:strokeColor="#FF38261A" android:strokeAlpha="0.55" android:strokeWidth="1.7"
         android:pathData="M63,21 C61,33 65,45 63,57 C61,69 65,77 63,87" />
+    <path android:strokeColor="#FF38261A" android:strokeAlpha="0.5" android:strokeWidth="1.5"
+        android:pathData="M71,21 C69,32 73,44 71,56 C69,68 73,78 71,87" />
     <path android:strokeColor="#FF38261A" android:strokeAlpha="0.55" android:strokeWidth="1.5"
         android:pathData="M81,21 C79,32 83,44 81,56 C79,68 83,78 81,87" />
-    <!-- Wood grain: light figure sheen (GrainLight @ .30) -->
+    <!-- Wood grain: light figure sheen (GrainLight @ .30) — 5 streaks -->
     <path android:strokeColor="#FF8A6A4E" android:strokeAlpha="0.30" android:strokeWidth="1.2"
-        android:pathData="M34,21 C32,34 36,46 34,58 C32,70 36,78 34,87" />
+        android:pathData="M29,21 C27,34 31,46 29,58 C27,70 31,78 29,87" />
+    <path android:strokeColor="#FF8A6A4E" android:strokeAlpha="0.30" android:strokeWidth="1.2"
+        android:pathData="M37,21 C35,33 39,45 37,57 C35,69 39,77 37,87" />
     <path android:strokeColor="#FF8A6A4E" android:strokeAlpha="0.30" android:strokeWidth="1.2"
         android:pathData="M55,21 C53,33 57,45 55,57 C53,69 57,77 55,87" />
     <path android:strokeColor="#FF8A6A4E" android:strokeAlpha="0.30" android:strokeWidth="1.2"
-        android:pathData="M72,21 C70,34 74,46 72,58 C70,70 74,78 72,87" />
+        android:pathData="M67,21 C65,34 69,46 67,58 C65,70 69,78 67,87" />
+    <path android:strokeColor="#FF8A6A4E" android:strokeAlpha="0.30" android:strokeWidth="1.2"
+        android:pathData="M76,21 C74,33 78,45 76,57 C74,69 78,77 76,87" />
 
     <!-- Vinyl disc: deep-black body with a faint rim so the edge reads -->
     <path
@@ -61,28 +71,43 @@
         android:strokeWidth="1"
         android:pathData="M27.5,54 a23.5,23.5 0 1,0 47,0 a23.5,23.5 0 1,0 -47,0 Z" />
 
-    <!-- Grooves: concentric rings in the default accent, quiet alpha -->
+    <!-- Grooves: concentric rings in the default accent, quiet alpha — 7 rings to better match Turntable's 9 -->
     <group>
         <path
             android:strokeColor="#FF00E5FF"
-            android:strokeAlpha="0.40"
+            android:strokeAlpha="0.42"
             android:strokeWidth="0.9"
             android:pathData="M42,54 a9,9 0 1,0 18,0 a9,9 0 1,0 -18,0 Z" />
         <path
             android:strokeColor="#FF00E5FF"
-            android:strokeAlpha="0.34"
+            android:strokeAlpha="0.38"
             android:strokeWidth="0.9"
-            android:pathData="M38,54 a13,13 0 1,0 26,0 a13,13 0 1,0 -26,0 Z" />
+            android:pathData="M39.5,54 a11.5,11.5 0 1,0 23,0 a11.5,11.5 0 1,0 -23,0 Z" />
         <path
             android:strokeColor="#FF00E5FF"
-            android:strokeAlpha="0.28"
+            android:strokeAlpha="0.34"
             android:strokeWidth="0.9"
-            android:pathData="M34,54 a17,17 0 1,0 34,0 a17,17 0 1,0 -34,0 Z" />
+            android:pathData="M37,54 a14,14 0 1,0 28,0 a14,14 0 1,0 -28,0 Z" />
+        <path
+            android:strokeColor="#FF00E5FF"
+            android:strokeAlpha="0.30"
+            android:strokeWidth="0.9"
+            android:pathData="M34.5,54 a16.5,16.5 0 1,0 33,0 a16.5,16.5 0 1,0 -33,0 Z" />
+        <path
+            android:strokeColor="#FF00E5FF"
+            android:strokeAlpha="0.26"
+            android:strokeWidth="0.9"
+            android:pathData="M32,54 a19,19 0 1,0 38,0 a19,19 0 1,0 -38,0 Z" />
         <path
             android:strokeColor="#FF00E5FF"
             android:strokeAlpha="0.22"
             android:strokeWidth="0.9"
             android:pathData="M30,54 a21,21 0 1,0 42,0 a21,21 0 1,0 -42,0 Z" />
+        <path
+            android:strokeColor="#FF00E5FF"
+            android:strokeAlpha="0.18"
+            android:strokeWidth="0.9"
+            android:pathData="M28.5,54 a22.5,22.5 0 1,0 45,0 a22.5,22.5 0 1,0 -45,0 Z" />
     </group>
 
     <!-- Center label (accent) + spindle dot -->

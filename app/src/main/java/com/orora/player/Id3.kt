@@ -1,5 +1,7 @@
 package com.orora.player
 
+import android.content.Context
+import android.net.Uri
 import java.io.File
 import java.io.RandomAccessFile
 
@@ -17,17 +19,39 @@ data class Id3Tags(val title: String?, val artist: String?, val album: String?) 
 
     companion object {
         fun parse(file: File): Id3Tags? = try {
-            parseInternal(file)
+            RandomAccessFile(file, "r").use { raf ->
+                // Round-9: only the head matters — ID3v2 lives at the front of
+                // the file; reading 1 MB keeps big files cheap.
+                val n = minOf(raf.length(), 1L shl 20).toInt()
+                val head = ByteArray(n)
+                raf.seek(0)
+                raf.readFully(head)
+                parseBytes(head)
+            }
         } catch (_: Exception) {
             null
         }
 
-        private fun parseInternal(file: File): Id3Tags? {
-            RandomAccessFile(file, "r").use { raf ->
-                if (raf.length() < 10) return null
-                val header = ByteArray(10)
-                raf.seek(0)
-                raf.readFully(header)
+        /** Round-9 issue 2: parse tags straight from a content/file Uri — the
+         *  streaming engine never writes a temp file, so the load path reads
+         *  the head (1 MB) through the ContentResolver instead. */
+        fun parse(context: Context, uri: Uri): Id3Tags? = try {
+            context.contentResolver.openInputStream(uri)?.use { input ->
+                val head = ByteArray(1 shl 20)
+                var total = 0
+                while (total < head.size) {
+                    val r = input.read(head, total, head.size - total)
+                    if (r <= 0) break
+                    total += r
+                }
+                parseBytes(if (total == head.size) head else head.copyOf(total))
+            }
+        } catch (_: Exception) {
+            null
+        }
+
+        private fun parseBytes(header: ByteArray): Id3Tags? {
+                if (header.size < 10) return null
                 if (header[0].toInt() != 0x49 || header[1].toInt() != 0x44 || header[2].toInt() != 0x33) return null // "ID3"
                 val major = header[3].toInt() and 0xFF
                 if (major !in 2..4) return null
@@ -45,11 +69,9 @@ data class Id3Tags(val title: String?, val artist: String?, val album: String?) 
                     synchsafe(header, 6)
                 }
                 if (tagSize <= 0) return null
-                val bodyLen = minOf(tagSize.toLong(), raf.length() - 10).toInt()
+                val bodyLen = minOf(tagSize, header.size - 10)
                 if (bodyLen <= 0) return null
-                var body = ByteArray(bodyLen)
-                raf.seek(10)
-                raf.readFully(body)
+                var body = header.copyOfRange(10, 10 + bodyLen)
 
                 // Unsynchronisation: strip stuffed 0x00 after 0xFF (whole-tag in
                 // v2.3; v2.4 is per-frame but a global pass is the common
@@ -110,7 +132,6 @@ data class Id3Tags(val title: String?, val artist: String?, val album: String?) 
                 if (footerPresent) { /* 10-byte footer after the body — already excluded */ }
                 if (title == null && artist == null && album == null) return null
                 return Id3Tags(title, artist, album)
-            }
         }
 
         private fun synchsafe(b: ByteArray, o: Int): Int =

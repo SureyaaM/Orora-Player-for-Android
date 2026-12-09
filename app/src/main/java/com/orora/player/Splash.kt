@@ -50,7 +50,7 @@ import kotlinx.coroutines.delay
 // the exit so the live turntable (already spinning underneath) is what the
 // mark dissolves into. No cut, no bare re-appearance.
 private const val SPLASH_HOLD_MS = 500L
-private const val SPLASH_EXIT_MS = 620L
+private const val SPLASH_EXIT_MS = 680L
 
 /** Hero mark size on the splash; the exit scales it toward [SPLASH_ICON_DP]. */
 private const val SPLASH_MARK_DP = 180f
@@ -58,8 +58,24 @@ private const val SPLASH_MARK_DP = 180f
 /** Exit target size = the portrait card's turntable tile (76dp, ControlPill). */
 private const val SPLASH_ICON_DP = 76f
 
-/** Slight ease-in for the exit (matches the spec's "slight ease-in"). */
-private val SplashExitEasing = CubicBezierEasing(0.42f, 0f, 1f, 1f)
+// Round-10 issue 1 (overshrink): ic_record_mark is a 108-unit vector whose
+// WOOD PLINTH spans only units 18..90 — the visible mark is 72/108 of the
+// box. Scaling the 180dp box by SPLASH_ICON_DP/SPLASH_MARK_DP landed the
+// VISIBLE mark at 180 × (72/108) × (76/180) ≈ 51dp, i.e. PAST the 76dp card
+// tile, so the hand-off popped (mark shrinks small, live turntable reappears
+// bigger). The morph target must equal the CARD ICON'S on-screen scale:
+// scale the box so the visible plinth ends exactly at SPLASH_ICON_DP.
+private const val MARK_FILL = 72f / 108f
+private const val SPLASH_TARGET_SCALE = SPLASH_ICON_DP / (SPLASH_MARK_DP * MARK_FILL) // ≈ 0.633
+
+/** Round-9 item 1 (smoothness): the old curve was a PURE ease-in (0.42,0,1,1)
+ *  — slow start, MAXIMUM speed at the end, so the mark slammed into the tile
+ *  at full velocity right as the stage faded: an abrupt, "not smooth" landing.
+ *  Material-standard decelerate (0.4,0,0.2,1) instead: the drop starts with
+ *  intent and EASES INTO the tile centre, coming to rest exactly where the
+ *  live turntable tile is — the mark settles into its destination before the
+ *  stage dissolve completes. No cut, no mid-flight disappearance. */
+private val SplashExitEasing = CubicBezierEasing(0.4f, 0f, 0.2f, 1f)
 
 @Composable
 fun OroraSplash(
@@ -79,7 +95,9 @@ fun OroraSplash(
     LaunchedEffect(Unit) {
         delay(SPLASH_HOLD_MS)
         exiting = true
-        delay(SPLASH_EXIT_MS)
+        // +60 ms: the tween starts one frame after `exiting` flips — wait for
+        // it to fully settle before removing the overlay (round-9 item 1).
+        delay(SPLASH_EXIT_MS + 60)
         onFinished()
     }
 
@@ -95,7 +113,10 @@ fun OroraSplash(
     val ownH = remember { mutableFloatStateOf(0f) }
     val density = LocalDensity.current
 
-    val heroScale = 1f - t * (1f - SPLASH_ICON_DP / SPLASH_MARK_DP) // 1 → 76/180
+    // Round-10 issue 1: target scale compensates for the vector's 72/108
+    // plinth fill so the VISIBLE mark lands exactly on the 76dp tile (never
+    // below it — the tween is monotonic, the coerce is a hard floor).
+    val heroScale = (1f - t * (1f - SPLASH_TARGET_SCALE)).coerceAtLeast(SPLASH_TARGET_SCALE) // 1 → 0.633
     // Travel: screen center → tile center, eased with the same t (px units —
     // graphicsLayer translates in pixels).
     val tx = exitCenterX?.floatValue ?: -1f
@@ -103,9 +124,12 @@ fun OroraSplash(
     val travelX = if (tx > 0f && ownW.floatValue > 0f) (tx - ownW.floatValue / 2f) * t else 0f
     val travelY = if (ty > 0f && ownH.floatValue > 0f) (ty - ownH.floatValue / 2f) * t else 0f
 
-    // Wordmark fades out in the first third of the exit; the stage (black)
-    // fades over the last ~28% so the mark dissolves onto the live player.
-    val wordAlpha = 1f - (t / 0.34f).coerceIn(0f, 1f)
+    // Wordmark fades out in the first third of the exit (round-9: slightly
+    // earlier, so the name is gone WHILE the record is still shrinking —
+    // matches "the name disappears while the record player reduces in size");
+    // the stage (black) fades over the last ~28% so the mark dissolves onto
+    // the live player.
+    val wordAlpha = 1f - (t / 0.30f).coerceIn(0f, 1f)
     val stageAlpha = 1f - ((t - 0.72f) / 0.28f).coerceIn(0f, 1f)
 
     Box(

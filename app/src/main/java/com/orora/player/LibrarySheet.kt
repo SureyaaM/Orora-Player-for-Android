@@ -2,6 +2,8 @@ package com.orora.player
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -18,20 +20,26 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -58,10 +66,21 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusEvent
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
+import kotlin.math.roundToInt
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.Canvas
@@ -148,8 +167,12 @@ fun LibrarySheet(
     val tab = selectedTab
     val accent = settings.accentColor
 
-    Column(modifier = Modifier.fillMaxWidth().background(SheetBackground)
-            .then(if (embedded) Modifier.clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)) else Modifier)) {
+    // Round-10 item 14: the CLIP must come BEFORE the background — with the old
+    // order the square background painted over the rounded clip, leaving the
+    // home pane with square top corners and a hard seam against the spectrum.
+    Column(modifier = Modifier
+            .then(if (embedded) Modifier.clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)) else Modifier)
+            .fillMaxWidth().background(SheetBackground)) {
         Row(modifier = Modifier.fillMaxWidth().background(SheetBackground)) {
             Box(modifier = Modifier.weight(1f)) {
                 TabRow(
@@ -165,7 +188,9 @@ fun LibrarySheet(
                     )
                 }
             },
-            divider = { HorizontalDivider(thickness = 1.dp, color = DividerColor) },
+            // Round-10 item 14: no divider line — the themes window top carries
+            // none, and the home pane top must read like it (rounded, no seam).
+            divider = { if (!embedded) HorizontalDivider(thickness = 1.dp, color = DividerColor) },
         ) {
             Tab(
                 selected = tab == 0,
@@ -216,7 +241,7 @@ fun LibrarySheet(
             1 -> PlaylistsTab(
                 playlistStore = playlistStore,
                 playlistsVersion = playlistsVersion,
-                queue = queue,
+                library = library,
                 currentIndex = currentIndex,
                 onPlayPlaylist = onPlayPlaylist,
                 onPlaylistsChanged = onPlaylistsChanged,
@@ -274,9 +299,8 @@ private fun QueueTab(
             .filter { (_, t) -> t.name.contains(q, true) || t.artist?.contains(q, true) == true }
     }
     Column(modifier = modifier.fillMaxWidth()) {
-        // R4-critic item 5: caps SectionHeader — 11sp Bold, 0.12em tracking,
-        // #5A6478, uppercase — with the source/count in faint monospace and
-        // the actions trailing (REPORT §4).
+        // R4-critic item 5 caps header — round-9 item 11: the "QUEUE" label
+        // is GONE; the row reads just "<source> (<count>)" (e.g. "Library (5)").
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -284,15 +308,7 @@ private fun QueueTab(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = "QUEUE".uppercase(),
-                style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
-                fontWeight = FontWeight.Bold,
-                color = TextFaint,
-                letterSpacing = 0.12.em,
-            )
-            Spacer(Modifier.width(8.dp))
-            Text(
-                "· $queueSource (${queue.size})",
+                "$queueSource (${queue.size})",
                 style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
                 color = TextFaint,
                 fontFamily = FontFamily.Monospace,
@@ -311,9 +327,9 @@ private fun QueueTab(
             if (queueSource != "Library") {
                 TextButton(onClick = onShowLibrary) { Text("Library", color = accent) }
             }
-            IconButton(onClick = onAddSongs) {
-                Icon(Icons.Rounded.Add, contentDescription = "Add songs", tint = TextMuted)
-            }
+            // Round-9 item 12: the "+" (add songs) button next to search is
+            // REMOVED — songs arrive via the Folders tab / file picker; the
+            // header keeps only search (+ the Library restore chip).
         }
 
         // R4-critic item 6: the search row (Sidebar.swift:154-163) — 6dp-radius
@@ -380,19 +396,29 @@ private fun QueueTab(
                 Text(text = "No matches", style = MaterialTheme.typography.bodyMedium, color = TextFaint)
             }
         } else {
-            LazyColumn(
-                modifier = Modifier.fillMaxWidth().weight(1f),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp), // C6: macOS rows are a contiguous grid
-            ) {
-                items(rows.size) { row ->
-                    val (index, track) = rows[row]
-                    QueueRow(
-                        track = track,
-                        isActive = index == currentIndex,
-                        accent = accent,
-                        onClick = { onPlayTrack(index) },
-                    )
+            val listState = rememberLazyListState()
+            // Round-11 item 4: auto-scroll to the currently playing track when
+            // the queue tab is shown or the current track changes (back from
+            // search, track skip, etc.).
+            LaunchedEffect(currentIndex) {
+                if (currentIndex >= 0) listState.scrollToItem(currentIndex)
+            }
+            ElasticEdgeBounce(modifier = Modifier.fillMaxWidth().weight(1f)) {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.fillMaxWidth(),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp), // C6: macOS rows are a contiguous grid
+                ) {
+                    items(rows.size) { row ->
+                        val (index, track) = rows[row]
+                        QueueRow(
+                            track = track,
+                            isActive = index == currentIndex,
+                            accent = accent,
+                            onClick = { onPlayTrack(index) },
+                        )
+                    }
                 }
             }
         }
@@ -496,7 +522,7 @@ private fun QueueRow(track: Track, isActive: Boolean, accent: Color, onClick: ()
 private fun PlaylistsTab(
     playlistStore: PlaylistStore,
     playlistsVersion: Int,
-    queue: List<Track>,
+    library: List<Track>,
     currentIndex: Int,
     onPlayPlaylist: (PlaylistStore.PlaylistEntry) -> Unit,
     onPlaylistsChanged: () -> Unit,
@@ -507,57 +533,88 @@ private fun PlaylistsTab(
     var showNewPlaylist by remember { mutableStateOf(false) }
     var newName by remember { mutableStateOf("") }
     var pendingDelete by remember { mutableStateOf<PlaylistStore.PlaylistEntry?>(null) }
+    // Round-10 item 4: the playlist row's + opens a MULTI-SELECT checkbox list
+    // of the FULL library (every scanned track) with the playlist's current
+    // tracks PRE-CHECKED; one Save commits the checked set via setTracks.
+    var addingTo by remember { mutableStateOf<PlaylistStore.PlaylistEntry?>(null) }
+    var selectedIds by remember { mutableStateOf(setOf<Long>()) }
+    // Round-10 item 13: tapping a playlist row opens its DETAIL view (song
+    // list + drag handles + play/delete) instead of playing straight away.
+    var detailName by remember { mutableStateOf<String?>(null) }
+    val detailEntry = entries.firstOrNull { it.name == detailName }
 
-    Column(modifier = modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text("Playlists", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
-            Spacer(Modifier.width(8.dp))
-            Text(
-                "(${entries.size})",
-                style = MaterialTheme.typography.labelSmall,
-                color = TextMuted,
-            )
-            Spacer(Modifier.weight(1f))
-            IconButton(onClick = { newName = ""; showNewPlaylist = true }) {
-                Icon(Icons.Rounded.Add, contentDescription = "New playlist", tint = TextMuted)
-            }
-        }
-
-        if (entries.isEmpty()) {
-            Box(
-                modifier = Modifier.fillMaxWidth().weight(1f),
-                contentAlignment = Alignment.Center,
+    if (detailEntry != null) {
+        PlaylistDetailView(
+            entry = detailEntry,
+            library = library,
+            playlistStore = playlistStore,
+            accent = accent,
+            modifier = modifier,
+            onPlay = { onPlayPlaylist(detailEntry) },
+            onDelete = { pendingDelete = detailEntry },
+            onAddSongs = {
+                selectedIds = detailEntry.trackIds.toSet()
+                addingTo = detailEntry
+            },
+            onBack = { detailName = null },
+            onPlaylistsChanged = onPlaylistsChanged,
+        )
+    } else {
+        Column(modifier = modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
+                Text("Playlists", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
+                Spacer(Modifier.width(8.dp))
                 Text(
-                    text = "No playlists yet — create one with +",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = TextFaint,
+                    "(${entries.size})",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = TextMuted,
                 )
+                Spacer(Modifier.weight(1f))
+                IconButton(onClick = { newName = ""; showNewPlaylist = true }) {
+                    Icon(Icons.Rounded.Add, contentDescription = "New playlist", tint = TextMuted)
+                }
             }
-        } else {
-            LazyColumn(
-                modifier = Modifier.fillMaxWidth().weight(1f),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp), // C6
-            ) {
-                items(entries.size) { index ->
-                    val entry = entries[index]
-                    PlaylistRow(
-                        entry = entry,
-                        canAddCurrent = currentIndex in queue.indices,
-                        accent = accent,
-                        onPlay = { onPlayPlaylist(entry) },
-                        onAddCurrent = {
-                            playlistStore.addTrack(entry.name, queue[currentIndex].id)
-                            onPlaylistsChanged()
-                        },
-                        onDelete = { pendingDelete = entry },
+
+            if (entries.isEmpty()) {
+                Box(
+                    modifier = Modifier.fillMaxWidth().weight(1f),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = "No playlists yet — create one with +",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = TextFaint,
                     )
+                }
+            } else {
+                ElasticEdgeBounce(modifier = Modifier.fillMaxWidth().weight(1f)) {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxWidth(),
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp), // C6
+                    ) {
+                        items(entries.size) { index ->
+                            val entry = entries[index]
+                            PlaylistRow(
+                                entry = entry,
+                                canAdd = library.isNotEmpty(),
+                                accent = accent,
+                                onOpen = { detailName = entry.name },
+                                onAddSongs = {
+                                    // Round-10 item 4: PRE-CHECK everything already
+                                    // in the playlist so Save unchecks as well as adds.
+                                    selectedIds = entry.trackIds.toSet()
+                                    addingTo = entry
+                                },
+                                onDelete = { pendingDelete = entry },
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -622,15 +679,96 @@ private fun PlaylistsTab(
             },
         )
     }
+
+    // Round-10 item 4: RE-ADD dialog — lists the FULL library (every scanned
+    // track, not just what's already in the playlist), with the playlist's
+    // current tracks PRE-CHECKED. The user can check new ones AND uncheck old
+    // ones in the same session; Save commits the checked set as the playlist's
+    // new track list in ONE save (PlaylistStore.setTracks). Title = playlist
+    // name; button = "Save (n)" with the checked count; Cancel = untouched.
+    addingTo?.let { entry ->
+        val currentIds = entry.trackIds.toSet()
+        AlertDialog(
+            onDismissRequest = { addingTo = null; selectedIds = emptySet() },
+            containerColor = DialogBackground,
+            titleContentColor = TextPrimary,
+            textContentColor = TextMuted,
+            title = { Text(entry.name, style = MaterialTheme.typography.titleMedium) },
+            text = {
+                Column(
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp)
+                        .verticalScroll(rememberScrollState()),
+                ) {
+                    if (library.isEmpty()) {
+                        Text("Library is empty — add songs first.",
+                            style = MaterialTheme.typography.bodyMedium, color = TextFaint)
+                    } else {
+                        library.forEach { t ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = MinRowHeight)
+                                    .clickable {
+                                        selectedIds = if (t.id in selectedIds) selectedIds - t.id else selectedIds + t.id
+                                    },
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Checkbox(
+                                    checked = t.id in selectedIds,
+                                    onCheckedChange = { on ->
+                                        selectedIds = if (on) selectedIds + t.id else selectedIds - t.id
+                                    },
+                                    colors = CheckboxDefaults.colors(checkedColor = accent),
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(t.name, style = MaterialTheme.typography.bodyMedium,
+                                        color = TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    if (!t.artist.isNullOrBlank()) {
+                                        Text(t.artist, style = MaterialTheme.typography.labelSmall,
+                                            color = TextMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    }
+                                }
+                                // Round-10 item 4: mark which checked rows were
+                                // already in the playlist (visual pre-check cue).
+                                if (t.id in currentIds) {
+                                    Text("in playlist", style = MaterialTheme.typography.labelSmall,
+                                        color = TextFaint, maxLines = 1)
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        // Commit the checked set as the new track list — kept
+                        // tracks keep their order, unchecked drop, new append.
+                        val kept = entry.trackIds.filter { it in selectedIds }
+                        val added = library.map { it.id }.filter { it in selectedIds && it !in currentIds }
+                        playlistStore.setTracks(entry.name, kept + added)
+                        onPlaylistsChanged()
+                        addingTo = null
+                        selectedIds = emptySet()
+                    },
+                ) { Text("Save (${selectedIds.size})", color = accent) }
+            },
+            dismissButton = {
+                TextButton(onClick = { addingTo = null; selectedIds = emptySet() }) {
+                    Text("Cancel", color = TextMuted)
+                }
+            },
+        )
+    }
 }
 
 @Composable
 private fun PlaylistRow(
     entry: PlaylistStore.PlaylistEntry,
-    canAddCurrent: Boolean,
+    canAdd: Boolean,
     accent: Color,
-    onPlay: () -> Unit,
-    onAddCurrent: () -> Unit,
+    onOpen: () -> Unit,
+    onAddSongs: () -> Unit,
     onDelete: () -> Unit,
 ) {
     Row(
@@ -638,7 +776,9 @@ private fun PlaylistRow(
             .fillMaxWidth()
             .heightIn(min = MinRowHeight)
             .background(Color.Transparent, RowShape) // C6: plain row over the sheet bg
-            .clickable(onClick = onPlay)
+            // Round-10 item 13: row tap opens the playlist DETAIL (song list +
+            // drag handles) instead of playing straight away.
+            .clickable(onClick = onOpen)
             .padding(start = 12.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -656,15 +796,232 @@ private fun PlaylistRow(
                 color = TextMuted,
             )
         }
-        IconButton(onClick = onAddCurrent, enabled = canAddCurrent) {
+        IconButton(onClick = onAddSongs, enabled = canAdd) {
             Icon(
                 Icons.AutoMirrored.Rounded.PlaylistAdd,
-                contentDescription = "Add current track",
-                tint = if (canAddCurrent) accent else TextFaint,
+                contentDescription = "Add songs",
+                tint = if (canAdd) accent else TextFaint,
             )
         }
         IconButton(onClick = onDelete) {
             Icon(Icons.Rounded.Delete, contentDescription = "Delete playlist", tint = TextMuted)
+        }
+    }
+}
+
+// ── Playlist detail (Round-10 item 13) ────────────────────────────────────────
+
+/**
+ * Minimal playlist-detail view: song list with drag handles, play and delete.
+ * Drag-to-reorder lifts the pressed row on long-press (safer against the
+ * vertical scroll than a plain draggable), follows the finger, and drops to a
+ * new order that is persisted through PlaylistStore.reorder — one save, so it
+ * survives restarts (trackIds order is what the store persists). The moving
+ * row is lifted (scale + elevation + accent border); the rest shift via each
+ * row's own translationY around the dragged slot.
+ */
+@Composable
+private fun PlaylistDetailView(
+    entry: PlaylistStore.PlaylistEntry,
+    library: List<Track>,
+    playlistStore: PlaylistStore,
+    accent: Color,
+    modifier: Modifier = Modifier,
+    onPlay: () -> Unit,
+    onDelete: () -> Unit,
+    onAddSongs: () -> Unit,
+    onBack: () -> Unit,
+    onPlaylistsChanged: () -> Unit,
+) {
+    // Resolve the persisted trackIds against the library; unknown ids are
+    // skipped (the track file may be gone) but the rest keep their order.
+    val tracks = remember(entry.trackIds, library) {
+        entry.trackIds.mapNotNull { id -> library.firstOrNull { it.id == id } }
+    }
+    // Live order while dragging; null = not dragging (show persisted order).
+    var dragOrder by remember(entry.name) { mutableStateOf<List<Track>?>(null) }
+    var dragIndex by remember(entry.name) { mutableStateOf(-1) }
+    var dragY by remember(entry.name) { mutableStateOf(0f) } // finger offset in px
+    var lifted by remember(entry.name) { mutableStateOf(false) }
+    val density = LocalDensity.current
+    val rowHeightPx = with(density) { 56.dp.toPx() }
+    val liftShadowPx = with(density) { 12.dp.toPx() }
+    val shown = dragOrder ?: tracks
+
+    Column(modifier = modifier.fillMaxWidth()) {
+        // Header: back arrow, name + count, play / add / delete actions.
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 4.dp, end = 8.dp, top = 8.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(onClick = onBack) {
+                Icon(
+                    Icons.AutoMirrored.Rounded.ArrowBack,
+                    contentDescription = "Back to playlists",
+                    tint = TextMuted,
+                )
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = entry.name,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = TextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = "${tracks.size} tracks — hold a row to reorder",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = TextMuted,
+                    maxLines = 1,
+                )
+            }
+            IconButton(onClick = onPlay, enabled = tracks.isNotEmpty()) {
+                Icon(
+                    Icons.Rounded.PlayArrow,
+                    contentDescription = "Play playlist",
+                    tint = if (tracks.isNotEmpty()) accent else TextFaint,
+                )
+            }
+            IconButton(onClick = onAddSongs) {
+                Icon(
+                    Icons.AutoMirrored.Rounded.PlaylistAdd,
+                    contentDescription = "Add songs",
+                    tint = accent,
+                )
+            }
+            IconButton(onClick = onDelete) {
+                Icon(Icons.Rounded.Delete, contentDescription = "Delete playlist", tint = TextMuted)
+            }
+        }
+
+        if (tracks.isEmpty()) {
+            Box(
+                modifier = Modifier.fillMaxWidth().weight(1f),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = "No songs yet — tap + to add some",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = TextFaint,
+                )
+            }
+        } else {
+            ElasticEdgeBounce(modifier = Modifier.fillMaxWidth().weight(1f)) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState()),
+                ) {
+                shown.forEachIndexed { displayIndex, t ->
+                    val isDragged = lifted && displayIndex == dragIndex
+                    // Where the dragged row would land if dropped now.
+                    val targetIndex = if (isDragged) {
+                        (dragIndex + (dragY / rowHeightPx).roundToInt()).coerceIn(0, shown.lastIndex)
+                    } else dragIndex
+                    // Non-dragged rows shift away from the target slot.
+                    val shift = if (lifted && !isDragged && targetIndex >= 0) {
+                        when {
+                            dragIndex < targetIndex && displayIndex in (dragIndex + 1)..targetIndex -> -rowHeightPx
+                            dragIndex > targetIndex && displayIndex in targetIndex until dragIndex -> rowHeightPx
+                            else -> 0f
+                        }
+                    } else 0f
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(56.dp)
+                            .zIndex(if (isDragged) 1f else 0f)
+                            .graphicsLayer {
+                                translationY = if (isDragged) dragY else shift
+                                if (isDragged) {
+                                    scaleX = 1.03f; scaleY = 1.03f
+                                    shadowElevation = liftShadowPx
+                                }
+                            }
+                            .background(
+                                if (isDragged) Color(0xFF1A2334) else Color.Transparent,
+                                RowShape,
+                            )
+                            // Key on displayIndex so the gesture lambda is
+                            // rebuilt after a reorder lands (stale index fix).
+                            .pointerInput(t.id, displayIndex) {
+                                detectDragGesturesAfterLongPress(
+                                    onDragStart = {
+                                        dragOrder = shown
+                                        dragIndex = displayIndex
+                                        dragY = 0f
+                                        lifted = true
+                                    },
+                                    onDrag = { change, dragAmount ->
+                                        change.consume()
+                                        dragY += dragAmount.y
+                                    },
+                                    onDragEnd = {
+                                        val from = dragIndex
+                                        val to = (from + (dragY / rowHeightPx).roundToInt())
+                                            .coerceIn(0, shown.lastIndex)
+                                        dragOrder = null
+                                        lifted = false
+                                        dragY = 0f
+                                        dragIndex = -1
+                                        if (to != from && from in shown.indices && to in shown.indices) {
+                                            // Move within the store's FULL id list —
+                                            // ids that no longer resolve to a track
+                                            // stay put instead of being dropped.
+                                            val full = entry.trackIds.toMutableList()
+                                            val mi = full.indexOf(shown[from].id)
+                                            val ti = full.indexOf(shown[to].id)
+                                            if (mi >= 0 && ti >= 0 && mi != ti) {
+                                                full.add(ti, full.removeAt(mi))
+                                                playlistStore.setTracks(entry.name, full)
+                                                onPlaylistsChanged()
+                                            }
+                                        }
+                                    },
+                                    onDragCancel = {
+                                        dragOrder = null
+                                        lifted = false
+                                        dragY = 0f
+                                        dragIndex = -1
+                                    },
+                                )
+                            }
+                            .padding(start = 4.dp, end = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        // Drag handle on the LEFT of each song row.
+                        Icon(
+                            Icons.Rounded.DragHandle,
+                            contentDescription = "Drag to reorder",
+                            tint = if (isDragged) accent else TextFaint,
+                            modifier = Modifier.padding(end = 8.dp),
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                t.name,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = TextPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            if (!t.artist.isNullOrBlank()) {
+                                Text(
+                                    t.artist,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = TextMuted,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            }
         }
     }
 }
@@ -696,7 +1053,13 @@ internal fun ThemesTab(
             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Presets.list.forEach { preset ->
+            // Round-10 item 15: the dead "Custom…" chip is GONE — it never did
+            // anything (empty accent, no action). A custom color surface now
+            // exists ONLY as saved packs, which render dynamically from the
+            // store in the "Color packs" section below. The internal
+            // theme == "custom" state (set by applyPack / typed hexes) still
+            // works; it just has no chip of its own anymore.
+            Presets.list.filter { it.id != "custom" }.forEach { preset ->
                 FilterChip(
                     selected = settings.theme == preset.id,
                     onClick = {
@@ -919,30 +1282,9 @@ internal fun ThemesTab(
             }
         }
 
-        // ── Physics ──
-        SectionHeader("Physics")
-        PhysicsSliderRow(
-            label = "Hold", // C6: macOS wording (REPORT §4)
-            value = settings.hangMs.toFloat().coerceIn(50f, 800f),
-            valueRange = 50f..800f,
-            formatValue = { "${it.toInt()} ms" },
-            accent = accent,
-            onValueChange = {
-                settings.hangMs = it.toDouble()
-                onSettingsChanged()
-            },
-        )
-        PhysicsSliderRow(
-            label = "Fall",  // C6: macOS wording (REPORT §4)
-            value = settings.accel.toFloat().coerceIn(0.1f, 1.5f),
-            valueRange = 0.1f..1.5f,
-            formatValue = { "%.2f".format(it) },
-            accent = accent,
-            onValueChange = {
-                settings.accel = it.toDouble()
-                onSettingsChanged()
-            },
-        )
+        // Round-9 item 6: the Physics section (Hold / Fall sliders) is GONE —
+        // the spectrum physics are FIXED now (FIXED_HANG_MS / FIXED_ACCEL in
+        // MainActivity); the settings fields remain only for pack round-trips.
     }
 
     if (showSavePack) {
@@ -1147,50 +1489,8 @@ private fun HexEditorRow(
     }
 }
 
-/**
- * Issue 17: drag frames are held in LOCAL state (seekValue) and the settings
- * write (SharedPreferences) commits ONCE on onValueChangeFinished — dragging
- * used to fire a prefs write per frame.
- */
-@Composable
-private fun PhysicsSliderRow(
-    label: String,
-    value: Float,
-    valueRange: ClosedFloatingPointRange<Float>,
-    formatValue: (Float) -> String,
-    accent: Color,
-    onValueChange: (Float) -> Unit,
-) {
-    var seekValue by remember { mutableStateOf<Float?>(null) }
-    Column(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(label, style = MaterialTheme.typography.bodyMedium, color = TextPrimary)
-            Spacer(Modifier.weight(1f))
-            Text(
-                formatValue(seekValue ?: value),
-                style = MaterialTheme.typography.labelSmall,
-                color = TextMuted,
-            )
-        }
-        Slider(
-            value = seekValue ?: value,
-            onValueChange = { seekValue = it },
-            onValueChangeFinished = {
-                seekValue?.let { onValueChange(it) }
-                seekValue = null
-            },
-            valueRange = valueRange,
-            colors = SliderDefaults.colors(
-                thumbColor = accent,
-                activeTrackColor = accent,
-                inactiveTrackColor = DividerColor,
-            ),
-        )
-    }
-}
+// Round-9 item 6 removed PhysicsSliderRow — the spectrum physics are fixed
+// (FIXED_HANG_MS / FIXED_ACCEL in MainActivity); no slider UI remains.
 
 @Composable
 private fun hexFieldColors(accent: Color) = OutlinedTextFieldDefaults.colors(
@@ -1202,3 +1502,54 @@ private fun hexFieldColors(accent: Color) = OutlinedTextFieldDefaults.colors(
     focusedLabelColor = TextMuted,
     unfocusedLabelColor = TextMuted,
 )
+
+// ── Round-11 item 8: Elastic edge bounce for scrollable lists ──────────────────
+/**
+ * Wraps a LazyColumn (or verticalScroll Column) with an iOS-style elastic
+ * rubber-band effect: when the user drags past the edge, the content translates
+ * and springs back. Uses graphicsLayer translationY with a spring animation.
+ *
+ * Usage: wrap your list content in `ElasticEdgeBounce { LazyColumn(...) }`.
+ */
+@Composable
+private fun ElasticEdgeBounce(
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    // Overscroll offset in pixels (positive = scrolled past bottom, negative = past top)
+    val overscrollY = androidx.compose.runtime.remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+    // Spring animation for the bounce-back
+    val springSpec = spring<Float>(stiffness = 800f, dampingRatio = 0.7f)
+    val animatedOverscroll by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = overscrollY.floatValue,
+        animationSpec = springSpec,
+        label = "elasticBounce",
+    )
+
+    Box(
+        modifier = modifier
+            .clipToBounds()
+            .draggable(
+                orientation = Orientation.Vertical,
+                state = rememberDraggableState { delta ->
+                    // Accumulate overscroll delta (dampen by 0.3 for rubber-band feel)
+                    overscrollY.floatValue += delta * 0.3f
+                    // Clamp to reasonable bounds (±120px)
+                    overscrollY.floatValue = overscrollY.floatValue.coerceIn(-120f, 120f)
+                },
+                onDragStarted = { /* no-op */ },
+                onDragStopped = {
+                    // Finger lifted → snap back to 0
+                    overscrollY.floatValue = 0f
+                },
+            ),
+        contentAlignment = Alignment.TopStart,
+    ) {
+        Box(
+            modifier = Modifier
+                .graphicsLayer { translationY = animatedOverscroll },
+        ) {
+            content()
+        }
+    }
+}
