@@ -201,6 +201,10 @@ private fun updateKeepScreenOn(activity: Activity?, landscape: Boolean, isPlayin
 
 private const val BAND_COUNT = 25          // landscape (unchanged — phone photos confirmed it clean)
 private const val BAND_COUNT_PORTRAIT = 20 // round-9 item 4: portrait drops to 20 bands
+// Round-12 item 8: max CONSECUTIVE auto-skips past unplayable tracks before
+// playback stops and the error message stands — a fully-corrupt library
+// dead-ends once instead of looping through every bad file forever.
+private const val MAX_AUTO_SKIPS = 3
 // Round-9 item 6: the spectrum physics are FIXED — the Hold/Fall sliders are
 // gone from Themes. Values = the old persisted defaults (desktop peak-hang).
 private const val FIXED_HANG_MS = 250L
@@ -340,6 +344,17 @@ fun OroraApp() {
     var progressSecs by remember { mutableStateOf(0f) }
     var durationSecs by remember { mutableStateOf(0f) }
     var snackMsg by remember { mutableStateOf<String?>(null) }
+    // Round-12 item 8: the transient snack can carry ONE optional tap action —
+    // e.g. "Folder access revoked — tap to reconnect" ships the SAF tree
+    // picker so the user re-grants in one tap instead of dead-ending. Set
+    // together with snackMsg; cleared when the snack auto-hides, and the
+    // renderer only shows the action chip while both are present.
+    var snackAction by remember { mutableStateOf<(() -> Unit)?>(null) }
+    // Round-12 item 8: late-bound re-connect hook. scanLibrary() is declared
+    // ABOVE the treePicker launcher, and a Kotlin lambda can only capture
+    // locals declared BEFORE it — so the revocation snack stores this
+    // indirection; the wiring right after treePicker assigns the real launch.
+    val reconnectFolders = remember { arrayOfNulls<() -> Unit>(1) }
     // R4: ONE emerging-sheet surface for queue + options — a custom panel that
     // slides out from UNDER the seek-bar window (Z: spectrum < sheet < card),
     // two detents (midway ≈50%, full leaving a top sliver where the pushed
@@ -347,6 +362,15 @@ fun OroraApp() {
     // sheetProgress: 0 closed · 0.5 midway · 1 full. sheetKind: 0 none · 1 queue · 2 options.
     var sheetKind by remember { mutableIntStateOf(0) }
     val sheetProgress = remember { Animatable(0f) }
+    // Round-12 item 1: search visibility is SHARED with LibrarySheet's QueueTab
+    // (contract: LibrarySheet + QueueTab take a REQUIRED `searchState:
+    // MutableState<Boolean>`; QueueTab reads/writes it in place of its private
+    // searchActive, clears the query when it goes false, and scrolls the queue
+    // to the current track). The parent can therefore keep BACK enabled while
+    // search is up and clear it BEFORE collapsing the sheet — the app can
+    // never exit from the search state, and BACK from search lands on the home
+    // player with the queue visible and the current track highlighted.
+    val searchState = remember { mutableStateOf(false) }
     // Root-space Y of the sheet's TOP edge — published from progress so the
     // spectrum's push/fall reaction is coupled to the ACTUAL sheet position.
     val sheetTopPx = remember { mutableFloatStateOf(Float.MAX_VALUE) }
@@ -380,6 +404,10 @@ fun OroraApp() {
             sheetKind = 0
             scope.launch { sheetProgress.snapTo(0f) }
             sheetTopPx.floatValue = Float.MAX_VALUE
+            // Round-12 item 1: search cannot survive rotation — clear it so a
+            // stale `true` never re-arms BACK in landscape or pops the search
+            // field open in the home pane after rotating back to portrait.
+            searchState.value = false
         }
     }
     // Round-10 issue 7: landscape keep-awake — screen stays on while music is
@@ -496,8 +524,12 @@ fun OroraApp() {
             if (queueSource == "Library") queue = list.first
             // Item 17: a folder whose persisted grant died must NOT silently
             // look like an empty library — tell the user to reconnect it.
+            // Round-12 item 8: keep the message but make it ACTIONABLE — the
+            // snack now carries the one-tap re-connect (SAF tree picker) via
+            // snackAction instead of only pointing at the Folders tab.
             if (list.second.isNotEmpty()) {
                 snackMsg = "Folder access revoked — reconnect “${list.second.joinToString("”, “")}” in Folders"
+                snackAction = { reconnectFolders[0]?.invoke() }
             }
             Log.d("Orora", "scanLibrary found ${list.first.size} tracks")
         }
@@ -551,31 +583,46 @@ fun OroraApp() {
     // Item 4 (feedback round 7): BACK pops exactly one level — in landscape the
     // sheet closes to the immersive player; in portrait it collapses onto the
     // home pane (which stays).
-    // Round-11 item 4: when search is active in portrait, BACK closes the sheet
-    // (collapse to home) and resets search state so the queue list is visible
-    // with the current track. The actual search-state flag lives in
-    // LibrarySheet.kt's QueueTab (searchActive) — we approximate it here with
-    // sheetKind == 1 (queue tab) + libraryTab == 0 (Queue tab selected).
-    BackHandler(enabled = sheetKind != 0) {
+    // Round-12 item 1: the handler is now ALSO enabled while search is active
+    // (searchState is shared with QueueTab per the contract — no more guessing
+    // from sheetKind/libraryTab). Portrait: clear search FIRST (QueueTab reacts
+    // by clearing the query and scrolling the queue to the current track), then
+    // collapse onto the home pane. The app NEVER exits while the search UI or
+    // the sheet is on screen — this is the fix for "back after searching closes
+    // the app": previously search state was invisible here, BackHandler stayed
+    // disabled once the sheet settled, and the default back popped the activity.
+    BackHandler(enabled = sheetKind != 0 || searchState.value) {
         if (landscape) {
             // Landscape: sheet must be closed (should never happen per items 1-3,
             // but belt-and-braces).
             closeSheet()
         } else {
             // Portrait: collapse the sheet onto the home pane. If search is
-            // active, the search field collapses and the full queue list is
-            // visible with the current track highlighted.
+            // active, clear it first so the field closes, the query empties and
+            // the queue scrolls to the highlighted current track — then collapse.
+            if (searchState.value) searchState.value = false
             collapseSheetPortrait()
         }
     }
     // Round-8 item 3 safety net: if the sheet is ever "open" with a zero-height
     // panel (a stuck open animation would hide the overlay AND the home pane),
     // put it back: portrait snaps to the home detent, landscape closes properly.
+    // Round-12 item 5: landscape can NEVER hold a sheet (it is not drawn there
+    // per the round-11 guard) — reset IMMEDIATELY instead of waiting for the
+    // 700 ms progress check, which a swipe leaving progress >= 0.05 used to
+    // strand forever (sheetKind stuck != 0 → the tap layer's gate died and all
+    // further taps were dead). Portrait keeps the old delayed check.
     LaunchedEffect(sheetKind) {
         if (sheetKind != 0) {
-            delay(700)
-            if (sheetProgress.value < 0.05f) {
-                if (landscape) closeSheet() else scope.launch { sheetProgress.animateTo(SHEET_HOME_P, spring(stiffness = 1100f, dampingRatio = 0.86f)) }
+            if (landscape) {
+                sheetKind = 0
+                sheetTopPx.floatValue = Float.MAX_VALUE
+                scope.launch { sheetProgress.snapTo(0f) }
+            } else {
+                delay(700)
+                if (sheetProgress.value < 0.05f) {
+                    scope.launch { sheetProgress.animateTo(SHEET_HOME_P, spring(stiffness = 1100f, dampingRatio = 0.86f)) }
+                }
             }
         }
     }
@@ -597,6 +644,11 @@ fun OroraApp() {
         snackMsg = if (persisted) "Added folder “$label”"
                    else "Added folder “$label” — grant not persisted; re-pick if library stays empty"
     }
+    // Round-12 item 8: wire the late-bound re-connect hook that scanLibrary's
+    // revocation snack stored (declaration order — scanLibrary sits above this
+    // launcher). Plain array write during composition: not snapshot state, no
+    // invalidation, idempotent. One tap on the snack = re-grant flow.
+    reconnectFolders[0] = { treePicker.launch(null) }
 
     val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) scanLibrary() else snackMsg = "Audio permission needed to scan your Music folder"
@@ -625,6 +677,56 @@ fun OroraApp() {
         }
     }
 
+    // ── Round-12 item 8: typed load-error recovery ───────────────────────────
+    // Consecutive auto-skip guard: reset on every successful load, capped at
+    // MAX_AUTO_SKIPS so a fully-corrupt library dead-ends ONCE with the
+    // message instead of hopping through every bad file forever.
+    val autoSkipStreak = remember { mutableIntStateOf(0) }
+    // Late-bound advance hook: autoAdvance() is declared BELOW loadAndPlay
+    // (Kotlin declaration order), so the UNPLAYABLE auto-skip stores this
+    // indirection; the wiring right after autoAdvance assigns the real call.
+    val autoSkipNext = remember { arrayOfNulls<() -> Unit>(1) }
+
+    /** Round-12 item 8 (CONTRACT 2): consume a typed StreamError from
+     *  startStream. UNPLAYABLE → friendly message + auto-skip to the next
+     *  track through the SAME advance path as the next button (shuffle/repeat
+     *  aware), ≤3 consecutive skips then stop. PERMISSION → the revocation
+     *  snack becomes one-tap re-connect (SAF tree picker). UNKNOWN → friendly
+     *  message, no skip. */
+    fun handleStreamError(err: StreamError, failedUri: Uri, label: String) {
+        isPlaying = false
+        when (err.kind) {
+            LoadErrorKind.UNPLAYABLE -> {
+                snackAction = null
+                snackMsg = "$label can't be played — unsupported or corrupt"
+                if (autoSkipStreak.intValue < MAX_AUTO_SKIPS) {
+                    autoSkipStreak.intValue += 1
+                    // Position the queue AT the failed track so autoAdvance
+                    // steps PAST it — otherwise a failed first tap would
+                    // re-pick the same track forever (currentIndex never
+                    // moved). Shuffle still draws a random OTHER track;
+                    // repeat-all wraps; queue end stops the service as usual.
+                    val idx = queue.indexOfFirst { it.uri.toString() == failedUri.toString() }
+                    if (idx >= 0) currentIndex = idx
+                    // Deferred one dispatch so THIS load job's finally() clears
+                    // isLoading/loadingUri before the next track arms.
+                    scope.launch { autoSkipNext[0]?.invoke() }
+                }
+                // else: strike cap tripped — stop here; the message stands.
+            }
+            LoadErrorKind.PERMISSION -> {
+                // One-tap re-connect: the snack action re-opens the SAF tree
+                // picker so the user re-grants without digging through menus.
+                snackMsg = "Folder access revoked — tap to reconnect"
+                snackAction = { reconnectFolders[0]?.invoke() }
+            }
+            LoadErrorKind.UNKNOWN -> {
+                snackAction = null
+                snackMsg = "Could not load track: ${err.message}"
+            }
+        }
+    }
+
     // Shared load pipeline (round-9 issue 2 — STREAMING): start the
     // extractor → MediaCodec → ring → AudioTrack pipeline DIRECTLY from the
     // content Uri. v3 copied the whole file to a temp file and software-decoded
@@ -645,14 +747,29 @@ fun OroraApp() {
         loadJob = scope.launch {
             try {
                 var tags: Id3Tags? = null
-                var err: String? = null
+                // Round-12 item 8 (CONTRACT 2): startStream now returns a typed
+                // StreamError? (null = success) — the kind drives recovery
+                // (auto-skip / one-tap re-connect / friendly message) instead
+                // of a raw extractor message dumped into a dead-end snack.
+                var streamErr: StreamError? = null
                 withContext(Dispatchers.IO) {
                     graph.stop()
-                    err = graph.startStream(uri)
-                    if (err == null) tags = runCatching { Id3Tags.parse(context, uri) }.getOrNull()
+                    streamErr = graph.startStream(uri)
+                    if (streamErr == null) tags = runCatching { Id3Tags.parse(context, uri) }.getOrNull()
                 }
                 if (token != loadToken.intValue) return@launch   // superseded by a newer tap
-                if (err != null) throw java.io.IOException(err)
+                // Local copy: the compiler cannot smart-cast a var captured by
+                // the IO closure above.
+                val streamFailure = streamErr
+                if (streamFailure != null) {
+                    // Typed recovery — the finally below still clears the load
+                    // window state for this (still-current) token.
+                    handleStreamError(streamFailure, uri, trackLabel)
+                    return@launch
+                }
+                // Round-12 item 8: a successful load resets the consecutive
+                // auto-skip guard.
+                autoSkipStreak.intValue = 0
                 // Round-3 issue 4: prefer embedded ID3v2 tags for lock-screen /
                 // notification metadata; null falls back to the filename heuristic.
                 loadedTags = tags?.let { t ->
@@ -668,7 +785,11 @@ fun OroraApp() {
                 onReady()
                 PlaybackService.start(context)
             } catch (e: Exception) {
-                if (token == loadToken.intValue) { Log.e("Orora", "load failed", e); snackMsg = "Could not load track: ${e.message ?: e::class.simpleName}"; isPlaying = false }
+                // Round-12 item 8: non-stream failures (codec start, service
+                // wiring, …) keep the friendly message with NO auto-skip — the
+                // stream itself is the only typed-error source. snackAction is
+                // cleared so a stale re-connect chip never rides this message.
+                if (token == loadToken.intValue) { Log.e("Orora", "load failed", e); snackMsg = "Could not load track: ${e.message ?: e::class.simpleName}"; snackAction = null; isPlaying = false }
             } finally {
                 if (token == loadToken.intValue) { isLoading = false; loadingUri = null }
             }
@@ -744,6 +865,11 @@ fun OroraApp() {
         }
         playTrack(next)
     }
+    // Round-12 item 8: wire the late-bound auto-skip hook that
+    // handleStreamError stored (autoAdvance is declared below it — Kotlin
+    // declaration order). Plain array write during composition: idempotent,
+    // no snapshot invalidation.
+    autoSkipNext[0] = { autoAdvance() }
 
     fun playPrev() {
         val list = queue; if (list.isEmpty() || currentIndex < 0) return
@@ -823,7 +949,9 @@ fun OroraApp() {
             }
         }
     }
-    LaunchedEffect(snackMsg) { if (snackMsg != null) { delay(3000L); snackMsg = null } }
+    // Round-12 item 8: the auto-hide clears the paired tap action too, so a
+    // stale action can never ride into the next message.
+    LaunchedEffect(snackMsg) { if (snackMsg != null) { delay(3000L); snackMsg = null; snackAction = null } }
 
     // Round-9 issue 10: remember the last played song across launches. When a
     // scan delivers the library and the UI still shows no track, arm the
@@ -849,8 +977,13 @@ fun OroraApp() {
         loadingUri = match.uri
         scope.launch {
             try {
-                withContext(Dispatchers.IO) { graph.startStream(match.uri) }
-                if (token == loadToken.intValue) {
+                // Round-12 item 8 (CONTRACT 2): startStream returns a typed
+                // StreamError? — a failed arm is simply NOT armed (no pause, no
+                // stale duration). Tapping Play later routes through
+                // loadAndPlay's typed recovery (auto-skip / re-connect).
+                var armErr: StreamError? = null
+                withContext(Dispatchers.IO) { armErr = graph.startStream(match.uri) }
+                if (token == loadToken.intValue && armErr == null) {
                     graph.pause()          // armed, not playing — first Play tap is instant
                     durationSecs = graph.durationSecs.toFloat()
                     isPlaying = false
@@ -1029,6 +1162,13 @@ fun OroraApp() {
                     onRescan = { scanLibrary(); snackMsg = "Rescanning library…" },
                     selectedTab = libraryTab,
                     onTabSelected = { libraryTab = it },
+                    // Round-12 item 1 (CONTRACT 1): the shared search flag —
+                    // QueueTab reads/writes searchState.value (its private
+                    // searchActive is gone there), clears the query when it
+                    // flips false and scrolls the queue to the current track.
+                    // Both LibraryPane instances (embedded home pane + sheet)
+                    // share THIS one state object.
+                    searchState = searchState,
                     headerModifier = header,
                     embedded = embedded,
                 )
@@ -1088,8 +1228,24 @@ fun OroraApp() {
                 modifier = Modifier.align(Alignment.TopCenter)
                     .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
                     .padding(top = 10.dp)) {
-                Text(text = snackMsg ?: "", color = TextPrimary, style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.background(Color(0xFF1E222B), RoundedCornerShape(12.dp)).padding(horizontal = 14.dp, vertical = 8.dp))
+                // Round-12 item 8: the snack can carry ONE tap action (e.g.
+                // "Folder access revoked — tap to reconnect" → SAF tree
+                // picker). Whole chip is tappable when an action rides along;
+                // the accent-coloured chip makes the affordance visible. The
+                // auto-hide LaunchedEffect clears snackMsg AND snackAction.
+                val act = snackAction
+                Row(modifier = Modifier
+                        .background(Color(0xFF1E222B), RoundedCornerShape(12.dp))
+                        .then(if (act != null) Modifier.clickable { act() } else Modifier)
+                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Text(text = snackMsg ?: "", color = TextPrimary, style = MaterialTheme.typography.bodySmall)
+                    if (act != null) {
+                        Spacer(Modifier.width(10.dp))
+                        Text(text = "Reconnect", color = accent,
+                            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold))
+                    }
+                }
             }
 
             val onShuffle = { mutateSettings { it.shuffle = !it.shuffle } }
@@ -1158,14 +1314,49 @@ fun OroraApp() {
             ) { isLand ->
                 Box(modifier = Modifier.fillMaxSize()) {
                     if (isLand) {
-                        // Tap anywhere toggles the transient control pill —
-                        // DISABLED while the sheet is open so the sheet's own
-                        // gestures (drag strip, list scrolling) own the touches.
-                        if (sheetKind == 0) {
-                            Box(modifier = Modifier.fillMaxSize().pointerInput(Unit) {
-                                detectTapGestures { controlsVisible = !controlsVisible }
-                            })
-                        }
+                        // Round-12 item 5: ONE hand-rolled gesture owns the whole
+                        // landscape surface — tap = toggle overlay, swipe UP =
+                        // show, swipe DOWN = hide. Nothing else. Hand-rolled in a
+                        // SINGLE awaitEachGesture (detectTapGestures combined with
+                        // a drag detector conflict — they fight over the same
+                        // down/move stream), and NOT gated on sheetKind: landscape
+                        // provably holds sheetKind == 0 (orientation reset + every
+                        // sheet-drag surface is a no-op there — see
+                        // rootOpenSheetDrag/sheetDetentDrag/EmergingSheet). The old
+                        // `if (sheetKind == 0)` gate was the strand: one stray
+                        // vertical swipe (stale-capture root drag) set sheetKind
+                        // once, the sheet never drew in landscape (round-11
+                        // guard), the gate swallowed the tap layer forever and
+                        // every further tap was dead.
+                        // Round-12 item 5: the 40dp swipe threshold is computed in
+                        // the COMPOSITION BODY (same convention as pullThresholdPx
+                        // below) and passed as the pointerInput key — Composition-
+                        // Local reads belong to the composition, not the gesture
+                        // coroutine. Tap tolerance: 1.5x the platform touch slop.
+                        val landscapeSwipePx = with(LocalDensity.current) { 40.dp.toPx() }
+                        Box(modifier = Modifier.fillMaxSize().pointerInput(landscapeSwipePx) {
+                            val tapSlopPx = viewConfiguration.touchSlop * 1.5f
+                            awaitEachGesture {
+                                val down = awaitFirstDown()
+                                var totalY = 0f
+                                var swiped = false
+                                do {
+                                    val event = awaitPointerEvent()
+                                    val change = event.changes.firstOrNull { it.id == down.id } ?: continue
+                                    totalY += change.position.y - change.previousPosition.y
+                                    if (!swiped && abs(totalY) > landscapeSwipePx) {
+                                        swiped = true
+                                        // Up (negative dy) = show, down = hide.
+                                        controlsVisible = totalY < 0f
+                                        change.consume()
+                                    }
+                                } while (event.changes.any { it.pressed })
+                                // Release without a swipe and within slop = tap.
+                                if (!swiped && abs(totalY) <= tapSlopPx) {
+                                    controlsVisible = !controlsVisible
+                                }
+                            }
+                        })
                         // Item 10 (feedback round 7): the round-3 chevron hint is
                         // GONE in landscape — the downward collapse animation of
                         // the pill itself is the affordance that a transport
@@ -1245,17 +1436,21 @@ fun OroraApp() {
                                 // phone; two competing owners also fought over the
                                 // same finger. Header now carries no pointer input.
                                 LibraryPane(embedded = true, header = Modifier)
-                                    // Round-9 item 3a: the pull-up bubble pill —
+                                    // Round-9 item 3a: the pull-up pill —
                                     // top center of the queue window. Purely
                                     // visual (NO pointer input), so drags over it
                                     // fall through to the root's finger-tracked
                                     // open gesture; always visible while home
                                     // (the old card notch "disappeared at times").
-                                    Box(modifier = Modifier.align(Alignment.TopCenter)
-                                        .padding(top = 6.dp)
-                                        .size(width = 40.dp, height = 5.dp)
-                                        .clip(RoundedCornerShape(3.dp))
-                                        .background(TextMuted.copy(alpha = 0.35f)))
+                                    // Round-12 item 7: was a 40x5dp bubble at
+                                    // 0.35 alpha — now the SAME SheetPill the
+                                    // sheet strip / themes window render, so the
+                                    // handle never changes between home, pulled
+                                    // up and full. Gated on sheetKind == 0 above:
+                                    // the moment the sheet covers the pane the
+                                    // bubble is gone and only the sheet's strip
+                                    // pill shows — no double pill, no peek.
+                                    SheetPill(Modifier.align(Alignment.TopCenter).padding(top = 6.dp))
                                 }
                             }
                             Box(modifier = Modifier.onGloballyPositioned { cardHpx.floatValue = it.size.height.toFloat() }) {
@@ -1392,7 +1587,12 @@ private fun ControlPill(
         // drag (the old snap-open detector fought it: "can't drag up properly").
         val pullThresholdPx = with(LocalDensity.current) { 28.dp.toPx() }
         Column(modifier = Modifier.fillMaxWidth().then(
-            if (landscape) Modifier.pointerInput(pullThresholdPx) {
+            // Round-12 item 5: ALSO key on `landscape` — the block captures
+            // `onOpenQueue`, whose own `landscape` guard was read from the FIRST
+            // composition's value (pointerInput(Unit) never restarts it). A
+            // landscape swipe-up on the seek window then ran the stale portrait
+            // branch → sheetKind = 1 in landscape → flicker-up + dead taps.
+            if (landscape) Modifier.pointerInput(pullThresholdPx, landscape) {
             awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = false)
                 var totalX = 0f; var totalY = 0f; var fired = false
@@ -2001,6 +2201,22 @@ private const val SHEET_EXPAND_P = 0.88f
 private const val PANE_FRACTION = 0.60f
 private val SheetShape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
 
+/** Round-12 item 7: THE ONE pull-up pill. The queue window used to render two
+ *  different handles depending on state — a 40x5dp bubble at 0.35 alpha on the
+ *  home pane and the 28x4dp strip (0.3 alpha) on the sheet — so the pill kept
+ *  changing between two renderings as the window was pulled up/down (and the
+ *  themes window, which always showed the strip, looked like a different
+ *  window's chrome). This capsule — 28x4dp, 2dp radius, TextMuted @ 30% — is
+ *  now the ONLY handle: home pane bubble, EmergingSheet drag strip, and (via
+ *  the strip) the themes window all render it identically, at every detent. */
+@Composable
+private fun SheetPill(modifier: Modifier = Modifier) {
+    Box(modifier = modifier
+        .size(width = 28.dp, height = 4.dp)
+        .clip(RoundedCornerShape(2.dp))
+        .background(TextMuted.copy(alpha = 0.3f)))
+}
+
 /** R4: the custom sheet panel. Z-order is set by the caller (declared AFTER
  *  SpectrumPanel, BEFORE the seek-bar card) so it reads as emerging from UNDER
  *  the seek window: spectrum < sheet < card. The panel is SHEET_FULL_COVERAGE
@@ -2087,7 +2303,10 @@ private fun EmergingSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(26.dp)
-                .pointerInput(Unit) {
+                // Round-12 item 5: keyed on `landscape` (stale-capture hygiene —
+                // the sheet only composes in portrait, but the strip's release
+                // physics read `landscape` too).
+                .pointerInput(landscape) {
                     awaitEachGesture {
                         val down = awaitFirstDown()
                         val startP = progress.value
@@ -2159,9 +2378,10 @@ private fun EmergingSheet(
                 },
             contentAlignment = Alignment.Center,
         ) {
-            Box(Modifier.size(width = 28.dp, height = 4.dp)
-                .clip(RoundedCornerShape(2.dp))
-                .background(TextMuted.copy(alpha = 0.3f)))
+            // Round-12 item 7: THE shared SheetPill (was an inline 28x4 Box —
+            // identical values, now one composable so the strip, the home-pane
+            // bubble and the themes window can never drift apart again).
+            SheetPill()
         }
         // R4-critic item 1: content viewport ends at the card's top edge while
         // the panel floats over it (see contentPadPx above).
@@ -2206,7 +2426,14 @@ private fun Modifier.sheetDetentDrag(
 ): Modifier {
     val snapJob = remember { arrayOfNulls<Job>(1) }
     val slopPx = with(LocalDensity.current) { 18.dp.toPx() }
-    return pointerInput(Unit) {
+    // Round-12 item 5: KEY the gesture on `landscape` — pointerInput(Unit) kept
+    // the block (and its captured `landscape` value) from the FIRST composition
+    // forever, so after a rotation a detent drag still ran with stale
+    // orientation captures. Re-keying restarts the block with fresh captures on
+    // every orientation change. (These surfaces are portrait-only in practice —
+    // the sheet never composes in landscape — but the key makes the no-op
+    // guarantee structural instead of incidental.)
+    return pointerInput(landscape) {
         awaitEachGesture {
             val down = awaitFirstDown()
             val ph = max(1f, rootHPx.floatValue * SHEET_FULL_COVERAGE)
@@ -2276,11 +2503,27 @@ private fun Modifier.rootOpenSheetDrag(
 ): Modifier {
     val snapJob = remember { arrayOfNulls<Job>(1) }
     val slopPx = with(LocalDensity.current) { 18.dp.toPx() }
-    return pointerInput(Unit) {
+    // Round-12 item 5: KEY the gesture on `landscape` — pointerInput(Unit) kept
+    // the block (and its captured `landscape` value) from the FIRST composition
+    // forever: after rotating to landscape the root drag STILL thought it was
+    // portrait, so a vertical swipe ran onOpened() → sheetKind = 1 in landscape
+    // (where the sheet never draws) — the round-12 strand (flicker-up + dead
+    // taps). Re-keying restarts the block with fresh captures, so the
+    // landscape early-return below is now provably live.
+    // Round-12 item 5 (ANR fix — 3 traces on 2026-12-11): do NOT install the
+    // root drag in landscape AT ALL. The in-body
+    // `if (landscape) return@awaitEachGesture` gate sat BEFORE the first
+    // suspension point: awaitEachGesture's outer loop re-enters the body on
+    // every pointer-event pass, the gate returns without suspending, and the
+    // main thread spins in a tight allocation loop — ANR on the first
+    // landscape tap, with the starved spectrum physics loop freezing the bars
+    // flat right after rotation. Installing nothing keeps the round-11
+    // guarantee (the root drag never fires in landscape) with zero spin; the
+    // re-key below still restarts the block on orientation change, so the
+    // stale-capture strand (flicker-up + dead taps) stays fixed.
+    if (landscape) return this
+    return pointerInput(landscape) {
         awaitEachGesture {
-            // Round-11 items 1-3: landscape = fullscreen spectrum ONLY — the
-            // root open-drag must never fire there (no sheet overlay in landscape).
-            if (landscape) return@awaitEachGesture
             // awaitFirstDown FIRST: a gate that returns before any suspension
             // point makes awaitEachGesture re-enter in a tight spin (ANR #1).
             // Round-10 issue 6: requireUnconsumed = FALSE — the pill/tab/

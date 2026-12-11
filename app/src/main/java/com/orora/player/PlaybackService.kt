@@ -15,7 +15,6 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
-import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.drawable.toBitmap
@@ -23,8 +22,10 @@ import kotlin.math.max
 
 /**
  * Minimal mediaPlayback foreground Service + platform MediaSession (issue 7b —
- * NO new dependencies: android.media.session.MediaSession + framework
- * android.media.MediaMetadata + core-ktx NotificationCompat only). Started when
+ * android.media.session.MediaSession + framework android.media.MediaMetadata +
+ * core-ktx only). Round-12 item 3: the notification moved to the standard
+ * system media stack (framework Notification.MediaStyle + session token; see
+ * buildNotification). Started when
  * playback begins, stopped when the queue drains or the player stops. The
  * session exposes play/pause/next/prev/stop so the notification and any system
  * media controls drive the same graph the Activity uses (via PlaybackController
@@ -114,6 +115,15 @@ class PlaybackService : Service() {
 
     private var session: MediaSession? = null
     private var lastMetaTitle: String? = null
+
+    /** Round-12 item 3: the rasterized record-mark bitmap, cached — used for
+     *  the notification largeIcon AND the MediaMetadata METADATA_KEY_ART (the
+     *  system media card's art slot). Rasterized once; the vector intrinsics
+     *  are 108dp and the framework downsamples for the art slot. */
+    private var artBitmapCache: android.graphics.Bitmap? = null
+    private fun artBitmap(): android.graphics.Bitmap? =
+        artBitmapCache ?: ContextCompat.getDrawable(this, R.drawable.ic_record_mark)?.toBitmap()
+            .also { artBitmapCache = it }
 
     private val handler = Handler(Looper.getMainLooper())
     private val ticker = object : Runnable {
@@ -226,6 +236,10 @@ class PlaybackService : Service() {
                 .putString(MediaMetadata.METADATA_KEY_TITLE, title)
                 .apply { if (artist != null) putString(MediaMetadata.METADATA_KEY_ARTIST, artist) }
                 .apply { if (dur > 0) putLong(MediaMetadata.METADATA_KEY_DURATION, dur) }
+                // Round-12 item 3: album art — the record-mark raster (no per-track
+                // art exists in the library yet), so the system media card shows
+                // artwork and the lockscreen/ shade render a full media card.
+                .apply { artBitmap()?.let { putBitmap(MediaMetadata.METADATA_KEY_ART, it) } }
                 .build()
             session?.setMetadata(meta)
         }
@@ -251,14 +265,23 @@ class PlaybackService : Service() {
         }
     }
 
-    /** Item 9: the ongoing media notification, rebuilt as a proper media card —
-     *  large icon = the record-player mark, title = song name, second line =
-     *  artist · status, a horizontal progress bar (max = duration, progress =
-     *  position, refreshed by the SAME ~1 Hz ticker that drives PlaybackState,
-     *  so no new update mechanism), and icon+text action buttons Previous /
-     *  Play-Pause / Next, each a PendingIntent onto the existing service
-     *  actions. Plain NotificationCompat + IconCompat (core-ktx already in the
-     *  graph — NO new dependencies; media3/androidx-media stay removed).
+    /** Round-12 items 3+4: the notification is a STANDARD system media card —
+     *  framework Notification.MediaStyle bound to the framework MediaSession's
+     *  token (see the deviation note at setStyle — androidx.media's MediaStyle
+     *  only accepts MediaSessionCompat.Token). Root cause of the MIUI bug: the
+     *  old tall custom RemoteViews (orora_notification.xml, ~190dp) was IGNORED
+     *  by the shade (plain template, no seekbar/controls) and rendered CROPPED
+     *  on the lockscreen. The system media renderer sizes the card correctly on
+     *  every device and animates its seekbar straight from PlaybackState
+     *  (position refreshed ~1/sec by the ticker below — no custom-view re-post
+     *  needed).
+     *
+     *  KEPT from the custom-view era: the three platform Notification.Action
+     *  buttons (prev / play-pause / next — icons ic_notif_*), category "media",
+     *  largeIcon, setContentTitle/setContentText as the template fallback,
+     *  VISIBILITY_PUBLIC, the EXTRA_COMPACT_ACTIONS bundle (harmless with
+     *  MediaStyle), setOngoing(playing) and contentIntent.
+     *  Round-11 item 6 still holds: NO "Playing"/"Paused" text anywhere.
      *
      *  Text is handed to the framework UNTRUNCATED: RemoteViews/system text
      *  ellipsizes on code-point boundaries, so multibyte chars and surrogate
@@ -272,50 +295,13 @@ class PlaybackService : Service() {
         val (title, artist) = if (tags != null && tags.first.isNotBlank()) tags
                               else splitTitle(rawTitle)
         val playing = c?.isPlaying() ?: false
-        val pos = c?.positionMs() ?: -1L
-        val dur = c?.durationMs() ?: -1L
         val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        // setLargeIcon takes a BITMAP, not an IconCompat — rasterize the vector
-        // mark once per notification build (vector intrinsics are 108dp; the
-        // framework downsamples for the card's art slot).
-        val largeIcon = ContextCompat.getDrawable(this, R.drawable.ic_record_mark)?.toBitmap()
-        // Progress seekbar state, computed up front: determinate while the
-        // duration is known, indeterminate while playing without one, flat zero
-        // when paused with unknown duration (a frozen half-bar reads as glitch).
-        val progressMax = if (dur > 0) dur.toInt() else 0
-        val progressCur = if (dur > 0) pos.coerceIn(0L, dur).toInt() else 0
-        val progressIndeterminate = dur <= 0L && playing
+        // setLargeIcon takes a BITMAP, not an IconCompat — the cached record-mark
+        // raster (Round-12 item 3: same bitmap feeds METADATA_KEY_ART).
+        val largeIcon = artBitmap()
         val pi = fun(action: String) = PendingIntent.getService(
             this, action.hashCode(),
             Intent(this, PlaybackService::class.java).setAction(action), flags
-        )
-        // Round-9 item 8: fill the custom RemoteViews card — art + title/artist,
-        // ONE long seek bar flanked by elapsed (left) and total (right) labels.
-        // Round-10 item 2: the in-layout prev/play-pause/next button row is GONE
-        // from orora_notification.xml — MIUI drops custom-view controls, so the
-        // buttons now ride as PLATFORM actions (below) which the system renders
-        // in the shade/lockscreen no matter what the custom view does.
-        val rv = android.widget.RemoteViews(packageName, R.layout.orora_notification)
-        rv.setTextViewText(R.id.orora_notif_title, title)
-        // Round-11 item 6: subtitle shows artist only (no "Playing"/"Paused" text —
-        // user infers state from the play/pause icon in the notification controls).
-        rv.setTextViewText(R.id.orora_notif_subtitle, artist ?: "")
-        // BUG FIX (round-9): RemoteViews.setProgressBar is (id, MAX, progress,
-        // indeterminate) — the old call passed them swapped, so max=position
-        // and the bar rendered empty/wrong ("seek bar missing").
-        rv.setProgressBar(R.id.orora_notif_progress, progressMax, progressCur, progressIndeterminate)
-        rv.setTextViewText(R.id.orora_notif_elapsed, formatTimeMs(if (pos >= 0) pos else 0L))
-        rv.setTextViewText(R.id.orora_notif_total, if (dur > 0) formatTimeMs(dur) else "")
-        // Round-11 item 6: wire the in-layout icon buttons to the same service actions
-        // as the platform notification actions. On MIUI the custom view controls may be
-        // dropped by the system template, but on non-MIUI devices they provide a richer UI.
-        rv.setOnClickPendingIntent(R.id.orora_notif_prev, pi(ACTION_PREV))
-        rv.setOnClickPendingIntent(R.id.orora_notif_play_pause, pi(ACTION_PLAY_PAUSE))
-        rv.setOnClickPendingIntent(R.id.orora_notif_next, pi(ACTION_NEXT))
-        // Set the correct play/pause icon based on current state
-        rv.setImageViewResource(
-            R.id.orora_notif_play_pause,
-            if (playing) R.drawable.ic_notif_pause else R.drawable.ic_notif_play
         )
         val contentIntent = PendingIntent.getActivity(
             this, 0,
@@ -325,18 +311,36 @@ class PlaybackService : Service() {
         // Round-10 item 2: PLATFORM actions — previous / play-pause (icon+title) /
         // next. These survive MIUI's system-rendered template; setShowActionsIn-
         // CompactView keeps all three visible in the collapsed shade + lockscreen.
-        val prevAction = NotificationCompat.Action(
+        // Round-12 item 3: platform Notification.Action (the builder below is the
+        // platform one — see the deviation note at setStyle).
+        val prevAction = Notification.Action.Builder(
             R.drawable.ic_notif_prev, "Previous", pi(ACTION_PREV)
-        )
-        val playPauseAction = NotificationCompat.Action(
+        ).build()
+        val playPauseAction = Notification.Action.Builder(
             if (playing) R.drawable.ic_notif_pause else R.drawable.ic_notif_play,
             if (playing) "Pause" else "Play",
             pi(ACTION_PLAY_PAUSE)
-        )
-        val nextAction = NotificationCompat.Action(
+        ).build()
+        val nextAction = Notification.Action.Builder(
             R.drawable.ic_notif_next, "Next", pi(ACTION_NEXT)
-        )
-        val b = NotificationCompat.Builder(this, CHANNEL_ID)
+        ).build()
+        // Round-12 item 3: MediaStyle + the framework session token — the system
+        // media renderer (shade AND lockscreen) draws art/title/seekbar/controls
+        // itself and sizes them correctly; compact view shows prev(0)/play-pause
+        // (1)/next(2), and the seekbar animates from PlaybackState.
+        // Round-12 item 3 DEVIATION (reported): FRAMEWORK Notification.MediaStyle +
+        // platform Notification.Builder, NOT androidx.media's MediaStyle —
+        // javap on the resolved media-1.7.0.aar shows its setMediaSession only
+        // accepts android.support.v4.media.session.MediaSessionCompat.Token, and
+        // the resolved core's NotificationCompat.Builder.setStyle only accepts
+        // NotificationCompat.Style. Item 3 mandates THIS service's framework
+        // MediaSession's getSessionToken(), so the platform builder + framework
+        // MediaStyle is the combination that actually takes the token — the same
+        // system media stack, rendered identically.
+        val style = Notification.MediaStyle()
+            .setShowActionsInCompactView(0, 1, 2)
+        session?.sessionToken?.let { style.setMediaSession(it) }
+        val b = Notification.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification_record)
             .setLargeIcon(largeIcon)
             .setContentIntent(contentIntent)
@@ -344,39 +348,27 @@ class PlaybackService : Service() {
             // stays dismissible; the ticker re-posts it on state changes anyway.
             .setOngoing(playing)
             .setVisibility(Notification.VISIBILITY_PUBLIC)
-            // Round-10 item 2: category "media" (literal — NotificationCompat
-            // exposes no CATEGORY_MEDIA constant) so system renderers treat it
-            // as a media card.
+            // Round-10 item 2: category "media" (literal — neither the platform
+            // Notification nor NotificationCompat exposes a CATEGORY_MEDIA
+            // constant) so system renderers treat it as a media card.
             .setCategory("media")
-            // Template fallback (MIUI/system renderers ignore the custom view):
-            // title + subtitle carry the same text the card shows.
+            // Template fallback (renderers that ignore MediaStyle): title +
+            // subtitle carry the same text the card shows. Round-11 item 6:
+            // artist only — NO "Playing"/"Paused" text.
             .setContentTitle(title)
             .setContentText(artist ?: "")
-            // Round-9 item 8: the custom RemoteViews card IS the notification —
-            // NO DecoratedCustomViewStyle. The decorated wrapper added the
-            // system's own art slot (the SECOND logo at the right corner) and
-            // rescaled the custom card (the missing seek bar).
-            .setCustomContentView(rv)
-            .setCustomHeadsUpContentView(rv)
+            // Round-12 items 3+4: replaces setCustomContentView/setCustomHeadsUp-
+            // ContentView (deleted — orora_notification.xml is gone).
+            .setStyle(style)
             .addAction(prevAction)
             .addAction(playPauseAction)
             .addAction(nextAction)
             // Round-10 item 2: show all three actions in the collapsed shade +
-            // lockscreen. The core AAR resolved in this build lacks the
-            // setShowActionsInCompactView convenience, so replicate exactly
-            // what it does internally: an int array of action indices under
-            // Notification.EXTRA_COMPACT_ACTIONS ("android.compactActions"),
-            // which the framework notification renderer reads.
-            .addExtras(Bundle().apply {
+            // lockscreen; kept alongside MediaStyle (harmless, belt-and-braces
+            // for renderers that read the raw extras instead of the style).
+            .setExtras(Bundle().apply {
                 putIntArray(Notification.EXTRA_COMPACT_ACTIONS, intArrayOf(0, 1, 2))
             })
         return b.build()
-    }
-
-    /** Round-9 item 8: m:ss for the elapsed/total labels flanking the bar. */
-    private fun formatTimeMs(ms: Long): String {
-        if (ms <= 0L) return ""
-        val s = ms / 1000
-        return "%d:%02d".format(s / 60, s % 60)
     }
 }

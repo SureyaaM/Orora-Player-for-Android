@@ -79,6 +79,11 @@ private val GrainDark = Color(0xFF38261A).copy(alpha = 0.55f)
 private val GrainLight = Color(0xFF8A6A4E).copy(alpha = 0.30f)
 private val BevelDark = Color(0xFF241710).copy(alpha = 0.9f)
 private val BevelLight = Color(0xFF9A7A5C).copy(alpha = 0.25f)
+// Round-12 item 6: the swap placeholder's cream platter face (#F2E8D5 — no
+// existing cream constant in the deck palette, so the spec hex is literal).
+private val CreamPlatter = Color(0xFFF2E8D5)
+// Round-12 item 6: the placeholder's spindle dot — the deck's darkest tone.
+private val SpindleBlack = Color(0xFF1A1A1A)
 
 private class PlinthCache {
     var w = -1f
@@ -343,12 +348,24 @@ fun Turntable(isPlaying: Boolean, accent: Color, gyroTilt: FloatState, modifier:
         drawPath(plinthCache.base, BevelDark, style = Stroke(width = max(0.75f, s * 0.022f)))
         drawPath(plinthCache.bevelInner, BevelLight, style = Stroke(width = max(0.5f, s * 0.01f)))
 
-        // ── Round-11 item 7: white/light circle (platter visible) when record is off-deck ──
+        // ── Round-11 item 7: light circle (platter visible) when record is off-deck ──
+        // Round-12 item 6: was WHITE @ 0.85 — now CREAM (#F2E8D5, same alpha so
+        // the wood still reads through) with a small BLACK spindle dot dead
+        // center, so the empty deck reads as a real label-less platter instead
+        // of a blank white hole. Dot diameter ≈ 8% of the disc diameter
+        // (radius = discR * 0.08 → diameter 0.16·discR ≈ 8% of 2·discR).
+        // Swap choreography timing is untouched (round-11's <1s smooth swap).
         if (slide != 0f) {
             // When record is sliding out/in, draw the platter so the turntable looks empty
             drawCircle(
-                color = Color.White.copy(alpha = 0.85f),
+                color = CreamPlatter.copy(alpha = 0.85f),
                 radius = discR * 0.95f,
+                center = discC
+            )
+            // Spindle dot — near-black, centered on the platter.
+            drawCircle(
+                color = SpindleBlack,
+                radius = discR * 0.08f,
                 center = discC
             )
         }

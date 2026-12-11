@@ -19,6 +19,19 @@ import kotlin.concurrent.thread
 import kotlin.math.max
 import kotlin.math.min
 
+// Round-12 item 8 (CONTRACT 2 — the UI codes against this EXACTLY):
+// startStream's error contract. `null` = success; otherwise a StreamError whose
+// `kind` classifies the failure so the UI can show a human-friendly message
+// instead of the raw framework exception text ("Extractor failed: Failed to
+// instantiate extractor." / "Folder access revoked" surfaced verbatim before).
+//   UNPLAYABLE — file undecodable: corrupt / zero-byte / unsupported container,
+//                extractor/codec instantiation failures, "No audio track".
+//   PERMISSION — SAF folder grant died (SecurityException or a permission-
+//                denied style failure); the user must re-add the folder.
+//   UNKNOWN    — anything else; `message` carries the exception text.
+enum class LoadErrorKind { UNPLAYABLE, PERMISSION, UNKNOWN }
+data class StreamError(val kind: LoadErrorKind, val message: String)
+
 /**
  * v4 audio graph — STREAMING playback engine (round-9 issue 2).
  *
@@ -166,22 +179,57 @@ class AudioGraph(private val context: Context) {
 
     /** Set up the extractor and start the streaming pipeline from [fromFrames].
      *  MUST be called on an IO thread (extractor setup is the only slow step,
-     *  ~30 ms). Returns null on success or an error message. */
-    fun startStream(uri: Uri, fromFrames: Long = 0): String? {
+     *  ~30 ms). Returns null on success, or a StreamError (Round-12 item 8 —
+     *  CONTRACT 2: kind-classified UNPLAYABLE / PERMISSION / UNKNOWN with a
+     *  human-friendly message, never the raw framework exception text). */
+    fun startStream(uri: Uri, fromFrames: Long = 0): StreamError? {
         val t0 = SystemClock.elapsedRealtime()
-        // 1) Extractor setup + seek on the CALLING thread — the decode thread
-        //    inherits the configured extractor (single owner at a time).
-        val ex = MediaExtractor()
+        // Round-12 item 8: zero-byte pre-check — fail fast with a friendly
+        // UNPLAYABLE instead of letting the extractor throw on an empty file
+        // (the 'key_sound.mp3 shows 0:00' class of library damage). A throwing
+        // open here is NOT fatal: the data-source attempts below classify it.
+        val preSize = try {
+            context.contentResolver.openFileDescriptor(uri, "r")?.use { it.statSize }
+        } catch (_: Exception) { null }
+        if (preSize == 0L) {
+            return StreamError(LoadErrorKind.UNPLAYABLE, "unsupported or corrupt file (empty)")
+        }
+        // 1) Extractor setup on the CALLING thread — the decode thread inherits
+        //    the configured extractor (single owner at a time).
+        // Round-12 item 8 FALLBACK CHAIN: try the (context, uri) variant first;
+        // on exception release it and retry via the FileDescriptor variant (the
+        // fd path sometimes succeeds where the uri path fails, e.g. odd SAF
+        // providers). Only when BOTH fail do we classify the last error.
+        var ex = MediaExtractor()
+        try {
+            ex.setDataSource(context, uri, null)
+        } catch (_: Exception) {
+            try { ex.release() } catch (_: Exception) {}
+            val exFd = MediaExtractor()
+            try {
+                val pfd = context.contentResolver.openFileDescriptor(uri, "r")
+                    ?: throw java.io.FileNotFoundException("openFileDescriptor returned null: $uri")
+                pfd.use { exFd.setDataSource(it.fileDescriptor, 0, it.statSize) }
+                ex = exFd
+            } catch (e: Exception) {
+                try { exFd.release() } catch (_: Exception) {}
+                return classifyLoadError(e)
+            }
+        }
         val trackInfo: TrackInfo
         val discardFrames: Long
         try {
-            ex.setDataSource(context, uri, null)
             var trackIdx = -1
             for (t in 0 until ex.trackCount) {
                 val f = ex.getTrackFormat(t)
                 if (f.getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true) { trackIdx = t; break }
             }
-            if (trackIdx < 0) { ex.release(); return "No audio track in source" }
+            if (trackIdx < 0) {
+                ex.release()
+                // Round-12 item 8: 'No audio track in source' is UNPLAYABLE
+                // (video-only / data-only container), not a raw message.
+                return StreamError(LoadErrorKind.UNPLAYABLE, "unsupported or corrupt file (no audio track)")
+            }
             ex.selectTrack(trackIdx)
             val fmt = ex.getTrackFormat(trackIdx)
             val mime = fmt.getString(MediaFormat.KEY_MIME) ?: "audio/mpeg"
@@ -198,7 +246,9 @@ class AudioGraph(private val context: Context) {
             } else 0
         } catch (e: Exception) {
             try { ex.release() } catch (_: Exception) {}
-            return "Extractor failed: ${e.message ?: e::class.simpleName}"
+            // Round-12 item 8: seek/track-format failures are classified too
+            // (a dead SAF grant can surface here as a permission denial).
+            return classifyLoadError(e)
         }
         // 2) Swap engine state under the lock; the decode thread takes the
         //    extractor, the writer thread takes the ring.
@@ -231,6 +281,30 @@ class AudioGraph(private val context: Context) {
         isPlaying = true   // writer threads are up — the UI must show playing
         Log.d("OroraLatency", "startStream setup=${SystemClock.elapsedRealtime() - t0}ms uri=$uri")
         return null
+    }
+
+    /** Round-12 item 8: map a load failure onto the CONTRACT 2 kinds.
+     *  SAF grant death surfaces as SecurityException or a 'Permission Denial'
+     *  style message (dead grants often throw FileNotFoundException with
+     *  "Permission Denial: ..." text); corrupt/unsupported media surfaces as
+     *  extractor/codec instantiation failures (IllegalState/IllegalArgument,
+     *  'Failed to instantiate extractor' — framework-originated, nothing in
+     *  this repo produces that string). Everything else is UNKNOWN with the
+     *  raw text so no diagnostic is ever lost. */
+    private fun classifyLoadError(e: Exception): StreamError {
+        if (e is SecurityException) {
+            return StreamError(LoadErrorKind.PERMISSION, "folder access revoked — re-add the music folder")
+        }
+        val msg = (e.message ?: "").lowercase()
+        if (msg.contains("permission") || msg.contains("denied") || msg.contains("revoked")) {
+            return StreamError(LoadErrorKind.PERMISSION, "folder access revoked — re-add the music folder")
+        }
+        if (e is IllegalStateException || e is IllegalArgumentException ||
+            msg.contains("extractor") || msg.contains("codec") ||
+            msg.contains("audio track") || msg.contains("instantiate")) {
+            return StreamError(LoadErrorKind.UNPLAYABLE, "unsupported or corrupt file")
+        }
+        return StreamError(LoadErrorKind.UNKNOWN, e.message ?: e::class.simpleName ?: "load failed")
     }
 
     /** Decode loop: MediaExtractor → MediaCodec → PCM16 chunks → ring + tap.
@@ -475,7 +549,9 @@ class AudioGraph(private val context: Context) {
         if (isPlaying) return
         requestFocus()
         val err = startStream(inf.uri, anchorFrames)
-        if (err != null) Log.w("Orora", "play failed: $err")
+        // Round-12 item 8: StreamError — log the classified message, not the
+        // data class toString.
+        if (err != null) Log.w("Orora", "play failed: ${err.kind}: ${err.message}")
     }
 
     /** User-initiated pause: capture the LISTENING position first, then stop
@@ -567,7 +643,8 @@ class AudioGraph(private val context: Context) {
         if (isPlaying) {
             val err = startStream(inf.uri, target)
             if (err != null) {
-                Log.w("Orora", "seek failed: $err")
+                // Round-12 item 8: StreamError — log the classified message.
+                Log.w("Orora", "seek failed: ${err.kind}: ${err.message}")
                 anchorFrames = target
             } else {
                 // Round-10 issue 5: the fresh stream's MonoTap is anchored to

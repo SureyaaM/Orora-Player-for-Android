@@ -30,23 +30,32 @@ object Presets {
 
     /** Round-5 change 3: traditional Japanese color-book (和色) triplets for the
      *  solid spectrum — (bars, peaks, floor). Muted, premium tones that stay
-     *  legible on Surface #12141A and on the black stage; no neons. */
-    data class SpectrumPreset(val id: String, val label: String, val bars: String, val peaks: String, val floor: String)
+     *  legible on Surface #12141A and on the black stage; no neons.
+     *  Round-12 item 9: + `accent` — the UI accent hex the preset writes
+     *  alongside bars/peaks/floor, so tapping a preset ALSO re-tints the play
+     *  button / selection / seekbar (previously only the spectrum colors moved). */
+    data class SpectrumPreset(val id: String, val label: String, val bars: String, val peaks: String, val floor: String, val accent: String)
     val spectrum = listOf(
-        SpectrumPreset("konpeki", "紺碧 Konpeki", "#3D6FB4", "#7FB2E8", "#1B3A5C"),
-        SpectrumPreset("shu",     "朱 Shu",       "#C9553D", "#F0785A", "#5C2A22"),
-        SpectrumPreset("matcha",  "抹茶 Matcha",  "#8A9A5B", "#B7C48A", "#3E4A2E"),
-        SpectrumPreset("fuji",    "藤 Fuji",      "#8B7CB8", "#C3B2E0", "#3A3157"),
-        SpectrumPreset("kin",     "金 Kin",       "#C9A227", "#E8C96A", "#5C4A1E"),
-        SpectrumPreset("sumi",    "墨 Sumi",      "#8A94A6", "#C8CEDA", "#3A4150"),
+        SpectrumPreset("konpeki", "紺碧 Konpeki", "#3D6FB4", "#7FB2E8", "#1B3A5C", "#7FB2E8"),
+        SpectrumPreset("shu",     "朱 Shu",       "#C9553D", "#F0785A", "#5C2A22", "#F0785A"),
+        SpectrumPreset("matcha",  "抹茶 Matcha",  "#8A9A5B", "#B7C48A", "#3E4A2E", "#B7C48A"),
+        SpectrumPreset("fuji",    "藤 Fuji",      "#8B7CB8", "#C3B2E0", "#3A3157", "#C3B2E0"),
+        SpectrumPreset("kin",     "金 Kin",       "#C9A227", "#E8C96A", "#5C4A1E", "#E8C96A"),
+        SpectrumPreset("sumi",    "墨 Sumi",      "#8A94A6", "#C8CEDA", "#3A4150", "#C8CEDA"),
+        // Round-12 item 10: Goa — Royal Enfield Goan Classic 350 'Trip Teal'
+        // colorway (retro Goan moto-culture): teal body + cream pinstriping +
+        // deep-teal floor + mandala-orange accent. Label exactly "Goa".
+        SpectrumPreset("goa",     "Goa",          "#17827E", "#F2E8D5", "#0B4A47", "#E8722A"),
     )
 
     /** Round-6 E6: the previous cyan→magenta→gold height gradient as one named
      *  preset (虹 Niji = rainbow). The hex triple doubles as the chip swatch
      *  preview AND the fixed gradient stops (bottom→top). Tapping the chip
      *  enables gradient render mode; solid presets and hex commits switch back
-     *  to solid (solid stays the default). */
-    val gradient = SpectrumPreset("niji", "虹 Niji", "#00E5FF", "#FF4FD8", "#FFC93C")
+     *  to solid (solid stays the default).
+     *  Round-12 item 9: 4th field is the accent (magenta — the gradient's
+     *  mid-stop; the UI accent follows the spectrum preset like the solid ones). */
+    val gradient = SpectrumPreset("niji", "虹 Niji", "#00E5FF", "#FF4FD8", "#FFC93C", "#FF4FD8")
 }
 
 /** Round-5 change 5: a user-chosen SAF folder tree (ACTION_OPEN_DOCUMENT_TREE).

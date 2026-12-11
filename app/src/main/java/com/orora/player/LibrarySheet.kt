@@ -1,6 +1,8 @@
 package com.orora.player
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.ui.input.pointer.pointerInput
@@ -57,6 +59,7 @@ import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -92,6 +95,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -99,6 +103,8 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.first
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -163,6 +169,12 @@ fun LibrarySheet(
     // draws its own rounded top corners and never carries a close affordance:
     // in portrait it is home, not a window.
     embedded: Boolean = false,
+    // Round-12 CONTRACT 1: PARENT-OWNED library-search state. The Activity's
+    // BackHandler reads it to close search (not the sheet) on back. REQUIRED —
+    // no default — so the parent must wire it: MainActivity creates
+    // `val searchState = remember { mutableStateOf(false) }` and passes it in.
+    // QueueTab reads/writes searchState.value; the query text stays private.
+    searchState: MutableState<Boolean>,
 ) {
     val tab = selectedTab
     val accent = settings.accentColor
@@ -235,6 +247,8 @@ fun LibrarySheet(
                 onShowLibrary = onShowLibrary,
                 onAddSongs = onAddSongs,
                 onSearchOpen = onSearchOpen,
+                // Round-12 CONTRACT 1: parent-owned search state rides through.
+                searchState = searchState,
                 accent = accent,
                 modifier = Modifier.weight(1f),
             )
@@ -273,14 +287,18 @@ private fun QueueTab(
     onShowLibrary: () -> Unit,
     onAddSongs: () -> Unit,
     onSearchOpen: () -> Unit = {},
+    // Round-12 CONTRACT 1: parent-owned search state (see LibrarySheet). REQUIRED
+    // — QueueTab reads/writes searchState.value; `query` stays private here.
+    searchState: MutableState<Boolean>,
     accent: Color,
     modifier: Modifier = Modifier,
 ) {
     // R4-critic item 6: search state — the field row collapses to the caps
     // header when the query is empty and the field unfocused; while active it
     // filters rows by name/artist (case-insensitive, original indices kept).
+    // Round-12 CONTRACT 1: the ACTIVE flag is now the parent's searchState
+    // (the Activity's BackHandler needs to see it); only `query` stays private.
     var query by remember { mutableStateOf("") }
-    var searchActive by remember { mutableStateOf(false) }
     var fieldFocused by remember { mutableStateOf(false) }
     val focusRequester = remember { FocusRequester() }
     // fix9: the field emits a SPURIOUS onFocusEvent(isFocused=false) the moment
@@ -289,8 +307,13 @@ private fun QueueTab(
     // instantly (searchActive true→false in ~47ms, field never drawn). Only
     // collapse after the field has ACTUALLY held focus once.
     val focusHeld = remember { booleanArrayOf(false) }
-    LaunchedEffect(searchActive) {
-        if (searchActive) { kotlinx.coroutines.delay(80); runCatching { focusRequester.requestFocus() } }
+    LaunchedEffect(searchState.value) {
+        if (searchState.value) { kotlinx.coroutines.delay(80); runCatching { focusRequester.requestFocus() } }
+    }
+    // Round-12 CONTRACT 1: closing search (parent BackHandler, toggle, or blur)
+    // also clears the query — the filter resets with the field.
+    LaunchedEffect(searchState.value) {
+        if (!searchState.value) query = ""
     }
     val rows = remember(queue, query) {
         val q = query.trim()
@@ -315,14 +338,15 @@ private fun QueueTab(
             )
             Spacer(Modifier.weight(1f))
             IconButton(onClick = {
-                searchActive = !searchActive
+                // Round-12 CONTRACT 1: toggle the PARENT-owned flag.
+                searchState.value = !searchState.value
                 // Opening search promotes the sheet to FULL: at MID the IME's
                 // window resize collapsed the content viewport (field focused →
                 // keyboard → sheet content vanished). FULL keeps the field,
                 // the filtered rows and the keyboard all visible at once.
-                if (searchActive) onSearchOpen() else query = ""
+                if (searchState.value) onSearchOpen() else query = ""
             }) {
-                SearchGlyph(tint = if (searchActive || query.isNotEmpty()) accent else TextMuted)
+                SearchGlyph(tint = if (searchState.value || query.isNotEmpty()) accent else TextMuted)
             }
             if (queueSource != "Library") {
                 TextButton(onClick = onShowLibrary) { Text("Library", color = accent) }
@@ -336,7 +360,7 @@ private fun QueueTab(
         // #101216 field, faint magnifying-glass glyph, 13sp input. Collapses
         // back to the caps header when empty + unfocused.
         AnimatedVisibility(
-            visible = searchActive,
+            visible = searchState.value,
             enter = fadeIn(tween(120)) + expandVertically(tween(150)),
             exit = fadeOut(tween(100)) + shrinkVertically(tween(150)),
         ) {
@@ -369,7 +393,7 @@ private fun QueueTab(
                                 .onFocusEvent {
                                     if (it.isFocused) focusHeld[0] = true
                                     fieldFocused = it.isFocused
-                                    if (!it.isFocused && focusHeld[0] && query.trim().isEmpty()) searchActive = false
+                                    if (!it.isFocused && focusHeld[0] && query.trim().isEmpty()) searchState.value = false
                                 },
                         )
                     }
@@ -397,13 +421,34 @@ private fun QueueTab(
             }
         } else {
             val listState = rememberLazyListState()
-            // Round-11 item 4: auto-scroll to the currently playing track when
-            // the queue tab is shown or the current track changes (back from
-            // search, track skip, etc.).
+            // Round-12 item 2: the list must NOT jump on every track change —
+            // the highlight glides on its own (QueueRow animates the selection
+            // color); the list scrolls SMOOTHLY only when the playing row is
+            // off-screen (Spotify behavior). Round-11's unconditional
+            // scrollToItem re-anchored the viewport on every index change
+            // (verifier round-12 T2 caught it).
             LaunchedEffect(currentIndex) {
-                if (currentIndex >= 0) listState.scrollToItem(currentIndex)
+                if (currentIndex < 0) return@LaunchedEffect
+                val pos = rows.indexOfFirst { it.first == currentIndex }
+                if (pos < 0) return@LaunchedEffect
+                if (listState.layoutInfo.visibleItemsInfo.none { it.index == pos }) {
+                    listState.animateScrollToItem(pos)
+                }
             }
-            ElasticEdgeBounce(modifier = Modifier.fillMaxWidth().weight(1f)) {
+            // Search released (or tab opened): bring the playing row into view
+            // once the UNFILTERED rows land — snapshotFlow waits for them,
+            // because `rows` only recomputes after the query clears.
+            LaunchedEffect(searchState.value) {
+                if (searchState.value) return@LaunchedEffect
+                val pos = snapshotFlow { rows.indexOfFirst { it.first == currentIndex } }
+                    .first { it >= 0 }
+                listState.animateScrollToItem(pos)
+            }
+            ElasticEdgeBounce(
+                modifier = Modifier.fillMaxWidth().weight(1f),
+                canPullUp = { listState.canScrollForward },
+                canPullDown = { listState.canScrollBackward },
+            ) {
                 LazyColumn(
                     state = listState,
                     modifier = Modifier.fillMaxWidth(),
@@ -448,14 +493,21 @@ private fun QueueRow(track: Track, isActive: Boolean, accent: Color, onClick: ()
     // bottom-aligned, scale-in 150ms) — NO index numbers.
     val isPlaying = LocalIsPlaying.current
     val titleStyle = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp)
+    // Round-12 item 2: the selection highlight GLIDES between rows (~250 ms)
+    // instead of snapping, so a track change reads as one smooth motion.
+    val rowBg by animateColorAsState(
+        targetValue = if (isActive) accent.copy(alpha = 0.12f) else Color.Transparent,
+        animationSpec = tween(250), label = "row-bg",
+    )
+    val titleColor by animateColorAsState(
+        targetValue = if (isActive) accent else TextPrimary,
+        animationSpec = tween(250), label = "row-title",
+    )
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = MinRowHeight)
-            .background(
-                if (isActive) accent.copy(alpha = 0.12f) else Color.Transparent,
-                RowShape,
-            )
+            .background(rowBg, RowShape)
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -488,7 +540,7 @@ private fun QueueRow(track: Track, isActive: Boolean, accent: Color, onClick: ()
                     text = if (rowWidth > 1f) truncate(track.name, rowWidth)
                            else headEllipsis(track.name, 42),
                     style = titleStyle,
-                    color = if (isActive) accent else TextPrimary,
+                    color = titleColor,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -592,8 +644,14 @@ private fun PlaylistsTab(
                     )
                 }
             } else {
-                ElasticEdgeBounce(modifier = Modifier.fillMaxWidth().weight(1f)) {
+                val plListState = rememberLazyListState()
+                ElasticEdgeBounce(
+                    modifier = Modifier.fillMaxWidth().weight(1f),
+                    canPullUp = { plListState.canScrollForward },
+                    canPullDown = { plListState.canScrollBackward },
+                ) {
                     LazyColumn(
+                        state = plListState,
                         modifier = Modifier.fillMaxWidth(),
                         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp),
                         verticalArrangement = Arrangement.spacedBy(2.dp), // C6
@@ -909,11 +967,16 @@ private fun PlaylistDetailView(
                 )
             }
         } else {
-            ElasticEdgeBounce(modifier = Modifier.fillMaxWidth().weight(1f)) {
+            val detailScroll = rememberScrollState()
+            ElasticEdgeBounce(
+                modifier = Modifier.fillMaxWidth().weight(1f),
+                canPullUp = { detailScroll.value >= detailScroll.maxValue },
+                canPullDown = { detailScroll.value <= 0f },
+            ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .verticalScroll(rememberScrollState()),
+                        .verticalScroll(detailScroll),
                 ) {
                 shown.forEachIndexed { displayIndex, t ->
                     val isDragged = lifted && displayIndex == dragIndex
@@ -1126,6 +1189,13 @@ internal fun ThemesTab(
                         settings.peakHex = preset.peaks
                         settings.floorHex = preset.floor
                         settings.gradientMode = false   // solid presets stay solid (E6)
+                        // Round-12 item 9: the preset ALSO carries an accent —
+                        // write it and flip theme to "custom" so
+                        // resolvedAccentHex honors it (bars + peaks + floor +
+                        // UI accent all move together; previously the accent
+                        // stayed on the old theme preset).
+                        settings.accentHex = preset.accent
+                        settings.theme = "custom"
                         onSettingsChanged()
                     },
                     label = {
@@ -1172,6 +1242,10 @@ internal fun ThemesTab(
                     settings.peakHex = Presets.gradient.peaks
                     settings.floorHex = Presets.gradient.floor
                     settings.gradientMode = true
+                    // Round-12 item 9: gradient preset carries an accent too —
+                    // same rule as the solid presets (accent + theme="custom").
+                    settings.accentHex = Presets.gradient.accent
+                    settings.theme = "custom"
                     onSettingsChanged()
                 },
                 label = {
@@ -1514,6 +1588,13 @@ private fun hexFieldColors(accent: Color) = OutlinedTextFieldDefaults.colors(
 @Composable
 private fun ElasticEdgeBounce(
     modifier: Modifier = Modifier,
+    // Round-13 fix (round-12 retest finding): edge gates so the rubber band
+    // engages ONLY where the inner scroller is stuck. canPullUp = the inner
+    // scroller can still scroll content down (finger pulling up); canPullDown
+    // likewise the other way. Wrapped in rememberUpdatedState by callers' needs
+    // inside via rememberUpdatedState here.
+    canPullUp: () -> Boolean,
+    canPullDown: () -> Boolean,
     content: @Composable () -> Unit,
 ) {
     // Overscroll offset in pixels (positive = scrolled past bottom, negative = past top)
@@ -1526,23 +1607,38 @@ private fun ElasticEdgeBounce(
         label = "elasticBounce",
     )
 
+    // Round-13 fix (round-12 retest finding): the parent .draggable consumed
+    // EVERY vertical drag before the inner scroller could scroll (round-11
+    // regression: queue/playlist lists un-scrollable by touch; the ±120px
+    // elastic translation snapped back to 0 on release so drags looked like
+    // no-ops). Now the rubber band engages only at an edge the finger pulls
+    // past; elsewhere the event stays unconsumed and the list scrolls natively.
+    val gateUp by androidx.compose.runtime.rememberUpdatedState(canPullUp)
+    val gateDown by androidx.compose.runtime.rememberUpdatedState(canPullDown)
     Box(
         modifier = modifier
             .clipToBounds()
-            .draggable(
-                orientation = Orientation.Vertical,
-                state = rememberDraggableState { delta ->
-                    // Accumulate overscroll delta (dampen by 0.3 for rubber-band feel)
-                    overscrollY.floatValue += delta * 0.3f
-                    // Clamp to reasonable bounds (±120px)
-                    overscrollY.floatValue = overscrollY.floatValue.coerceIn(-120f, 120f)
-                },
-                onDragStarted = { /* no-op */ },
-                onDragStopped = {
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    do {
+                        val e = awaitPointerEvent()
+                        val c = e.changes.firstOrNull { it.id == down.id } ?: continue
+                        val dy = c.position.y - c.previousPosition.y
+                        // Finger down = pulling toward the top edge; up = toward
+                        // the bottom edge. Overscroll only where the list is stuck.
+                        val atEdge = if (dy > 0f) !gateDown() else !gateUp()
+                        if (atEdge && !c.isConsumed) {
+                            // Dampen by 0.3 for rubber-band feel, clamp ±120px
+                            overscrollY.floatValue =
+                                (overscrollY.floatValue + dy * 0.3f).coerceIn(-120f, 120f)
+                            c.consume()
+                        }
+                    } while (e.changes.any { it.pressed })
                     // Finger lifted → snap back to 0
                     overscrollY.floatValue = 0f
-                },
-            ),
+                }
+            },
         contentAlignment = Alignment.TopStart,
     ) {
         Box(
