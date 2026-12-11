@@ -122,6 +122,52 @@ class Settings(context: Context) {
     }
     fun removeFolder(uri: String) { setFolders(folders.filter { it.uri != uri }) }
 
+    // ── Round-14 issue 4: persisted duration cache (uri → durationMs) ────────
+    // MediaMetadataRetriever resolves durations for files MediaStore has not
+    // indexed yet (fresh SAF imports). Before this, those resolutions died with
+    // the process — a kill right after adding a folder left every duration
+    // empty until a manual rescan. The cache is written with commit() (sync,
+    // survives process death), read back at every scan so relaunch shows
+    // durations with no MMR wait, and capped (oldest entries trimmed first) so
+    // it cannot grow without bound. Idempotent: re-resolving a uri just updates
+    // its value. Stored as an ordered [[uri, ms], ...] array for FIFO trimming.
+    private val durationsKey = "trackDurations.v1"
+    private val durationsCap = 8000
+    fun cachedDurations(): Map<String, Long> {
+        val raw = prefs.getString(durationsKey, null) ?: return emptyMap()
+        val arr = JSONArray(raw)
+        val out = HashMap<String, Long>(minOf(arr.length(), 1024))
+        for (i in 0 until arr.length()) {
+            val pair = arr.optJSONArray(i) ?: continue
+            if (pair.length() < 2) continue
+            val u = pair.optString(0); if (u.isEmpty()) continue
+            val d = pair.optLong(1, 0L); if (d > 0) out[u] = d
+        }
+        return out
+    }
+    fun cacheDurations(entries: Map<String, Long>) {
+        if (entries.isEmpty()) return
+        val merged = LinkedHashMap<String, Long>()
+        val raw = prefs.getString(durationsKey, null)
+        if (raw != null) {
+            val arr = JSONArray(raw)
+            for (i in 0 until arr.length()) {
+                val pair = arr.optJSONArray(i) ?: continue
+                if (pair.length() < 2) continue
+                val u = pair.optString(0); if (u.isEmpty()) continue
+                val d = pair.optLong(1, 0L); if (d > 0) merged[u] = d
+            }
+        }
+        merged.putAll(entries)
+        val kept = if (merged.size > durationsCap) merged.entries.toList().takeLast(durationsCap) else merged.entries.toList()
+        val out = JSONArray()
+        for (e in kept) out.put(JSONArray().put(e.key).put(e.value))
+        // commit() — NOT apply(): the requirement is that durations survive a
+        // process kill, and apply() can lose the last write on an abrupt kill.
+        // Callers run this on Dispatchers.IO, so the sync disk write is safe.
+        prefs.edit().putString(durationsKey, out.toString()).commit()
+    }
+
     // Fixed neutral surfaces (never themed). Background is always pure black.
     val backgroundColor: Color = Color(0xFF000000)
     val panelColor: Color = Color(0xFF101216)

@@ -1280,7 +1280,13 @@ internal fun ThemesTab(
         HexEditorRow(
             label = "Accent",
             committed = settings.accentColor,
-            initialHex = settings.accentHex,
+            // Round-14 issue 1: seed the field from the RESOLVED accent — the
+            // effective value the swatch (committed) and the whole UI render —
+            // not the raw pref. With diverged legacy prefs (theme=preset plus a
+            // stale accentHex) the raw seed showed a hex that contradicted the
+            // swatch, and a blur-commit of it would re-derive `theme` from the
+            // stale value. resolvedAccentHex keeps field ≡ swatch ≡ effective.
+            initialHex = settings.resolvedAccentHex,
             accent = accent,
             onCommit = { raw ->
                 val norm = normalizedHex(raw)
@@ -1520,15 +1526,28 @@ private fun HexEditorRow(
     // Keyed on initialHex so external changes (color pack, theme preset) refresh
     // the field text along with the swatch.
     var text by remember(initialHex) { mutableStateOf(initialHex) }
+    // Round-14 issue 1: track whether the USER edited the field. commitNow()
+    // only calls onCommit when the text was actually edited — a focus-loss /
+    // IME-done commit of an UNTOUCHED field is a no-op. This closes the stale-
+    // seed race: a spectrum/theme tap writes accentHex + theme, and if the field
+    // blurs in the same frame (before recomposition re-keys `text`), the old
+    // commit wrote the stale seed back over the fresh accent AND re-derived
+    // `theme` from it — undoing the tap (the round-14 "Goa doesn't change the
+    // UI accent" report). Spurious unfocus events on mount are a demonstrated
+    // hazard in this codebase (fix9, search field). Both states re-key with
+    // initialHex, so an external write always resets the flag too.
+    var edited by remember(initialHex) { mutableStateOf(false) }
 
     fun commitNow() {
         val raw = text.trim()
         if (isHexColor(raw)) {
             val norm = normalizedHex(raw)
             text = norm            // rewrite field to the normalized 6-digit form
-            onCommit(raw)
+            if (edited) onCommit(raw)
+            edited = false
         } else if (text != committed.toHex()) {
             text = committed.toHex() // revert — field never diverges from swatch
+            edited = false
         }
     }
 
@@ -1546,6 +1565,7 @@ private fun HexEditorRow(
             value = text,
             onValueChange = { raw ->
                 text = raw
+                edited = true       // Round-14 issue 1: the user touched the field
                 // Auto-commit only on a COMPLETE 6-digit hex; shorter input
                 // (e.g. '#123' mid-typing of '#123456') waits for Done/focus-loss.
                 val bare = raw.trim().removePrefix("#")

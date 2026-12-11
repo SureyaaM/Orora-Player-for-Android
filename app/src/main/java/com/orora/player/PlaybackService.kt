@@ -51,8 +51,30 @@ class PlaybackService : Service() {
         private val AUDIO_EXTENSIONS = setOf("mp3", "flac", "m4a", "aac", "ogg", "opus", "wav", "mp4", "mka")
 
         /** Set by the Activity while it is resumed; the service routes
-         *  notification/session actions through it. Null when no UI is bound. */
-        @Volatile var controller: PlaybackController? = null
+         *  notification/session actions through it. Null when no UI is bound.
+         *  Round-14 issue 2: custom setter — every non-null binding is ALSO
+         *  recorded in [lastController] (below) so onTaskRemoved can still reach
+         *  the AudioGraph after the Activity's DisposableEffect has nulled this. */
+        @Volatile
+        var controller: PlaybackController? = null
+            set(value) {
+                field = value
+                if (value != null) lastController = value
+            }
+
+        /** Round-14 issue 2: the last non-null controller EVER bound — the
+         *  fallback handle for the recents-swipe kill path (onTaskRemoved).
+         *  The Activity nulls [controller] in its DisposableEffect onDispose,
+         *  and the ordering of Activity teardown vs onTaskRemoved is NOT
+         *  guaranteed across devices/versions — without this, a swipe that
+         *  destroys the Activity first would orphan a playing graph nothing
+         *  could stop (the graph is Activity-owned; AudioGraph has no static
+         *  handle). Deliberately never nulled on unbind or in onDestroy (same
+         *  Activity-owned philosophy as [controller] above): a stale handle
+         *  still stops an orphaned graph, and what it can pin is a STOPPED
+         *  graph in a process the system reclaims once the service is gone.
+         *  A re-bind overwrites it. */
+        @Volatile private var lastController: PlaybackController? = null
 
         /** Live service instance (null when stopped) — lets the UI push state
          *  updates without binding. */
@@ -200,6 +222,37 @@ class PlaybackService : Service() {
         // NB: controller is Activity-owned; do NOT null it here — the service can
         // be recreated (START_STICKY) while the Activity is still alive.
         super.onDestroy()
+    }
+
+    /** Round-14 issue 2: swiping the task away from recents must stop EVERYTHING —
+     *  music, notification, service. The system calls this EXACTLY when the user
+     *  removes the app's task (swipe / clear-all); it never fires on HOME or
+     *  screen-off, so normal background playback is untouched.
+     *
+     *  Music stops through the controller — the only handle onto the Activity-owned
+     *  AudioGraph (its onStop runs graph.stop(): writer thread + AudioTrack die,
+     *  then PlaybackService.stop()). The live [controller] binding is nulled by
+     *  the Activity's DisposableEffect onDispose and Activity-teardown vs
+     *  onTaskRemoved ordering is NOT guaranteed across devices — so fall back to
+     *  [lastController] rather than orphan a playing graph. The try/catch covers
+     *  a dead Activity's context in the controller's stop path; graph.stop() runs
+     *  FIRST inside the controller, so the music dies even if that call fails.
+     *
+     *  Then unconditional teardown: cancel the record, leave foreground
+     *  (STOP_FOREGROUND_REMOVE dismisses the notification), stopSelf. onDestroy
+     *  repeats the cancel + releases the session — all idempotent. The ticker
+     *  stops re-posting because the controller reports isPlaying=false (and
+     *  onDestroy clears all callbacks). START_STICKY semantics for PROCESS DEATH
+     *  are untouched (round-3 issue 5's null-intent guard still owns that path);
+     *  an explicit stopSelf is never sticky-restarted. */
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        val c = lastController ?: controller
+        if (c != null) {
+            try { c.onStop() } catch (_: Exception) { }
+        }
+        (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).cancel(NOTIFICATION_ID)
+        ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+        stopSelf()
     }
 
     /** Call after any playback state change while the service is alive. */

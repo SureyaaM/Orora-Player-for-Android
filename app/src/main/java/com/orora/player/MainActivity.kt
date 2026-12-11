@@ -1,6 +1,7 @@
 package com.orora.player
 
 import android.app.Activity
+import android.content.Context
 import android.content.Intent
 import android.hardware.Sensor
 import android.hardware.SensorEvent
@@ -20,6 +21,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContract
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -199,12 +201,41 @@ private fun updateKeepScreenOn(activity: Activity?, landscape: Boolean, isPlayin
     }
 }
 
+/** Round-14 issue 3: ACTION_OPEN_DOCUMENT_TREE that ACTUALLY requests a
+ *  persistable grant. androidx.activity's built-in OpenDocumentTree contract
+ *  (verified in activity-1.9.2 bytecode) builds the intent WITHOUT
+ *  FLAG_GRANT_PERSISTABLE_URI_PERMISSION — so the takePersistableUriPermission
+ *  call after the pick threw SecurityException, the runCatching swallowed it,
+ *  and the grant died with the process. Every relaunch then failed the SAF
+ *  scan and showed the false "Folder access revoked" snack even though the
+ *  folder still rendered from cache. No new dependencies: this is a plain
+ *  ActivityResultContract over the framework intent. */
+private class OpenTreePersistable : ActivityResultContract<Unit, Uri?>() {
+    override fun createIntent(context: Context, input: Unit): Intent =
+        Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
+            addFlags(
+                Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                    Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
+            )
+        }
+
+    override fun parseResult(resultCode: Int, intent: Intent?): Uri? =
+        if (resultCode == Activity.RESULT_OK) intent?.data else null
+}
+
 private const val BAND_COUNT = 25          // landscape (unchanged — phone photos confirmed it clean)
 private const val BAND_COUNT_PORTRAIT = 20 // round-9 item 4: portrait drops to 20 bands
 // Round-12 item 8: max CONSECUTIVE auto-skips past unplayable tracks before
 // playback stops and the error message stands — a fully-corrupt library
 // dead-ends once instead of looping through every bad file forever.
 private const val MAX_AUTO_SKIPS = 3
+// Round-14 issue 4: bounds for the MediaMetadataRetriever duration fill. The
+// fill walks AT MOST MAX_DURATION_FILL tracks (the SAF scan itself caps a tree
+// at 5000, so this is never unbounded) and publishes + persists every
+// DURATION_FILL_CHUNK of them, so queue rows fill progressively and a process
+// kill only loses the in-flight chunk.
+private const val MAX_DURATION_FILL = 5000
+private const val DURATION_FILL_CHUNK = 40
 // Round-9 item 6: the spectrum physics are FIXED — the Hold/Fall sliders are
 // gone from Themes. Values = the old persisted defaults (desktop peak-hang).
 private const val FIXED_HANG_MS = 250L
@@ -452,7 +483,15 @@ fun OroraApp() {
     // (DocumentsContract), merged with the MediaStore results (name-deduped,
     // MediaStore wins). SAF runs inside runCatching so a revoked grant or a
     // vanished folder can never break the library scan.
-    fun scanLibrary() {
+    // Round-14 issue 3 audit: a failed folder scan NEVER prunes the folder
+    // entry (Settings.folders) or any cached track — it only logs + feeds the
+    // honest "revoked" snack. Folder removal stays manual-only (Folders tab).
+    // Round-14 issue 4: durationMs is resolved through a persisted uri→ms cache
+    // (Settings.cachedDurations) with an MMR fallback, chunk-published as it
+    // lands. priorityFolderUri (set by the tree picker) puts the freshly added
+    // folder's tracks first in the MMR queue so a new import never sits with
+    // empty durations waiting on unrelated tagless rows.
+    fun scanLibrary(priorityFolderUri: String? = null) {
         scope.launch {
             val list = withContext(Dispatchers.IO) {
                 val out = ArrayList<Track>()
@@ -487,46 +526,73 @@ fun OroraApp() {
                 }
                 out to failed
             }
-            library = list.first
-            // Round-8 item 6: durations. MediaStore reports 0 for tagless files
-            // and SAF imports carry none at all, so queue rows showed "–:––"
-            // forever. Resolve the gaps with MediaMetadataRetriever in a SECOND
-            // pass: the list appears immediately, durations fill in moments
-            // later and the rows recompose on the new library value.
-            val missingDurations = list.first.filter { it.durationMs == null }
-            if (missingDurations.isNotEmpty()) {
+            // Round-14 issue 4 (b): seed durations from the PERSISTED cache
+            // BEFORE publishing — a relaunch shows durations instantly, with no
+            // MMR wait. MediaStore stays PRIMARY: only null-duration tracks are
+            // seeded or filled; anything MediaStore already reported is kept.
+            val durCache = withContext(Dispatchers.IO) { Settings(context).cachedDurations() }
+            val seeded = if (durCache.isEmpty()) list.first else list.first.map { t ->
+                val d = if (t.durationMs == null) durCache[t.uri.toString()] else null
+                if (d != null) t.copy(durationMs = d) else t
+            }
+            library = seeded
+            // Keep the active queue in sync unless the user is playing a playlist.
+            if (queueSource == "Library") queue = seeded
+            // Round-8 item 6 / Round-14 issue 4: MMR fallback for tracks still
+            // missing a duration (not yet in MediaStore, tagless). Chunked and
+            // CAPPED — every chunk is persisted to the cache and published to the
+            // UI as it lands, so rows fill progressively (no rescan needed) and a
+            // process kill only loses the in-flight chunk. Idempotent: uri-keyed,
+            // never overwrites an existing durationMs.
+            val missing = seeded.filter { it.durationMs == null }
+            if (missing.isNotEmpty()) {
+                val missingOrdered = if (priorityFolderUri != null) {
+                    val (hot, cold) = missing.partition { it.uri.toString().startsWith(priorityFolderUri) }
+                    hot + cold
+                } else missing
                 scope.launch {
-                    val resolved = withContext(Dispatchers.IO) {
-                        val map = HashMap<Long, Long>()
-                        val retriever = android.media.MediaMetadataRetriever()
-                        for (t in missingDurations.take(150)) {
-                            try {
-                                retriever.setDataSource(context, t.uri)
-                                val d = retriever.extractMetadata(
-                                    android.media.MediaMetadataRetriever.METADATA_KEY_DURATION
-                                )?.toLongOrNull()
-                                if (d != null && d > 0) map[t.id] = d
-                            } catch (_: Exception) { }
+                    val s = Settings(context)
+                    val total = minOf(missingOrdered.size, MAX_DURATION_FILL)
+                    var start = 0
+                    while (start < total) {
+                        val end = minOf(start + DURATION_FILL_CHUNK, total)
+                        val batch = withContext(Dispatchers.IO) {
+                            val map = HashMap<String, Long>()
+                            val retriever = android.media.MediaMetadataRetriever()
+                            for (i in start until end) {
+                                val t = missingOrdered[i]
+                                try {
+                                    retriever.setDataSource(context, t.uri)
+                                    val d = retriever.extractMetadata(
+                                        android.media.MediaMetadataRetriever.METADATA_KEY_DURATION
+                                    )?.toLongOrNull()
+                                    if (d != null && d > 0) map[t.uri.toString()] = d
+                                } catch (_: Exception) { }
+                            }
+                            retriever.release()
+                            map
                         }
-                        retriever.release()
-                        map
-                    }
-                    if (resolved.isNotEmpty()) {
-                        library = library.map {
-                            val d = resolved[it.id]
-                            if (it.durationMs == null && d != null) it.copy(durationMs = d) else it
+                        if (batch.isNotEmpty()) {
+                            withContext(Dispatchers.IO) { s.cacheDurations(batch) }
+                            library = library.map { t ->
+                                val d = batch[t.uri.toString()]
+                                if (t.durationMs == null && d != null) t.copy(durationMs = d) else t
+                            }
+                            if (queueSource == "Library") queue = library
                         }
-                        if (queueSource == "Library") queue = library
+                        start = end
                     }
+                    Log.d("Orora", "duration fill done: ${missingOrdered.size} missing, cap $MAX_DURATION_FILL")
                 }
             }
-            // Keep the active queue in sync unless the user is playing a playlist.
-            if (queueSource == "Library") queue = list.first
             // Item 17: a folder whose persisted grant died must NOT silently
             // look like an empty library — tell the user to reconnect it.
             // Round-12 item 8: keep the message but make it ACTIONABLE — the
             // snack now carries the one-tap re-connect (SAF tree picker) via
             // snackAction instead of only pointing at the Folders tab.
+            // Round-14 issue 3 (d): this honest path is KEPT — it only fires on
+            // a genuinely dead grant now that the picker requests the persistable
+            // flag, and it never removes the folder entry itself.
             if (list.second.isNotEmpty()) {
                 snackMsg = "Folder access revoked — reconnect “${list.second.joinToString("”, “")}” in Folders"
                 snackAction = { reconnectFolders[0]?.invoke() }
@@ -628,9 +694,18 @@ fun OroraApp() {
     }
 
     // SAF tree picker: persistable read grant + folder stored in Settings + rescan.
-    val treePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri: Uri? ->
+    // Round-14 issue 3: contract swapped to OpenTreePersistable — the androidx
+    // built-in never set FLAG_GRANT_PERSISTABLE_URI_PERMISSION, so the take
+    // below always threw (swallowed) and the grant died with the process.
+    val treePicker = rememberLauncherForActivityResult(OpenTreePersistable()) { uri: Uri? ->
         if (uri == null) return@rememberLauncherForActivityResult
-        runCatching { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+        // Round-14 issue 3 (b): log the take outcome for logcat verification —
+        // success and failure must both be visible, not silently swallowed.
+        val takeErr = runCatching {
+            context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }.exceptionOrNull()
+        if (takeErr == null) Log.d("Orora", "persistable take ok: $uri")
+        else Log.w("Orora", "persistable take failed: ${takeErr.message}", takeErr)
         // Item 17: verify the grant actually persisted — if the provider refused
         // (some MIUI SAF paths do), the folder will read empty after relaunch
         // and the user deserves to know NOW instead of at next launch.
@@ -640,7 +715,10 @@ fun OroraApp() {
         val s = Settings(context)
         s.addFolder(SafFolder(uri.toString(), label))
         refreshSettings()
-        scanLibrary()
+        // Round-14 issue 4: durations for the NEW folder are resolved during this
+        // scan (MMR fallback + persisted cache), so rows show them on first paint
+        // of the rescan instead of after a manual one.
+        scanLibrary(priorityFolderUri = uri.toString())
         snackMsg = if (persisted) "Added folder “$label”"
                    else "Added folder “$label” — grant not persisted; re-pick if library stays empty"
     }
@@ -648,7 +726,7 @@ fun OroraApp() {
     // revocation snack stored (declaration order — scanLibrary sits above this
     // launcher). Plain array write during composition: not snapshot state, no
     // invalidation, idempotent. One tap on the snack = re-grant flow.
-    reconnectFolders[0] = { treePicker.launch(null) }
+    reconnectFolders[0] = { treePicker.launch(Unit) }
 
     val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) scanLibrary() else snackMsg = "Audio permission needed to scan your Music folder"
@@ -1151,7 +1229,7 @@ fun OroraApp() {
                     onSearchOpen = {
                         scope.launch { sheetProgress.animateTo(1f, spring(stiffness = 1100f, dampingRatio = 0.86f)) }
                     },
-                    onAddFolder = { treePicker.launch(null) },
+                    onAddFolder = { treePicker.launch(Unit) },
                     onRemoveFolder = { uri ->
                         Settings(context).removeFolder(uri)
                         runCatching { context.contentResolver.releasePersistableUriPermission(Uri.parse(uri), Intent.FLAG_GRANT_READ_URI_PERMISSION) }
