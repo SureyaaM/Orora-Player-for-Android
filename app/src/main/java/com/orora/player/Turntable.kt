@@ -191,8 +191,18 @@ fun Turntable(isPlaying: Boolean, accent: Color, gyroTilt: FloatState, modifier:
     // eased by exponential decay in the same dt loop — the app only carries
     // animation-core, and two damped values need no Transition machinery.
     // τ≈0.16 s → spin settles in ~0.5 s; τ≈0.22 s → needle drop/lift in ~0.7 s.
-    var speed by remember { mutableFloatStateOf(0f) }
-    var needle by remember { mutableFloatStateOf(1f) }
+    // Round-15 item 3: seed the envelope from the CURRENT transport state.
+    // The landscape seek-bar window is an AnimatedVisibility — hiding it
+    // removes this composable from composition, so re-showing it (tap or
+    // swipe-up) mounts a FRESH Turntable. The old fixed seeds (speed 0,
+    // needle parked at 1) made every re-mount replay the spin-up plus the
+    // needle drop "off the track" while the music kept playing. Seeding
+    // from isPlaying starts a re-mount during playback ALREADY settled
+    // (needle on the groove, disc at speed). The needle now leaves the
+    // track ONLY on the two sanctioned triggers: an isPlaying transition
+    // (the dt loop below eases it on pause/play) or the track-change swap.
+    var speed by remember { mutableFloatStateOf(if (isPlaying) 1f else 0f) }
+    var needle by remember { mutableFloatStateOf(if (isPlaying) 0f else 1f) }
     // Round-10 item 10: macOS record-swap choreography (TransportStrip.swift
     // TurntableState.swap(), 177-251). The OLD round-7 swap only lifted the
     // needle for 120ms — "the record is not being changed". Now the record
@@ -319,6 +329,11 @@ fun Turntable(isPlaying: Boolean, accent: Color, gyroTilt: FloatState, modifier:
     // canvas size changes (plain class, NOT snapshot state: writing it during
     // draw must never invalidate the composition).
     val plinthCache = remember { PlinthCache() }
+    // Round-15 (E3): the tonearm quad is rebuilt EVERY frame from the live
+    // needle angle — allocate the Path ONCE and mutate it in place (reset +
+    // rebuild), same pattern as SpectrumPathCache in MainActivity. Identical
+    // geometry per frame, zero per-frame allocation.
+    val armPath = remember { Path() }
 
     Canvas(modifier = modifier) {
         val w = size.width
@@ -444,14 +459,15 @@ fun Turntable(isPlaying: Boolean, accent: Color, gyroTilt: FloatState, modifier:
         val b = tip + perp * tipHalf
         val c = tip - perp * tipHalf
         val d = pivot - perp * baseHalf
-        val arm = Path().apply {
-            moveTo(a.x, a.y)
-            lineTo(b.x, b.y)
-            lineTo(c.x, c.y)
-            lineTo(d.x, d.y)
-            close()
-        }
-        drawPath(arm, Color(0xFF8A94A6))
+        // Round-15 (E3): in-place mutation of the remembered Path (was a fresh
+        // Path().apply{} per frame). Same vertices, same draw call.
+        armPath.reset()
+        armPath.moveTo(a.x, a.y)
+        armPath.lineTo(b.x, b.y)
+        armPath.lineTo(c.x, c.y)
+        armPath.lineTo(d.x, d.y)
+        armPath.close()
+        drawPath(armPath, Color(0xFF8A94A6))
 
         // Headshell: brighter block over the last ~20% of the arm, with an
         // accent needle point at the very tip.

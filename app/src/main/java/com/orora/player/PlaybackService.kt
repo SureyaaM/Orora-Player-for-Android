@@ -85,6 +85,17 @@ class PlaybackService : Service() {
         fun refresh() { instance?.updatePlaybackState() }
 
         fun start(context: android.content.Context) {
+            // Round-15 (S6): if the service is ALREADY alive, refreshing its
+            // state is all the caller needs — re-issuing startForegroundService
+            // from the background (the focus-resume path) throws
+            // ForegroundServiceStartNotAllowedException on API 31+. The first
+            // start() still promotes via onStartCommand's startForeground, so
+            // skipping the re-issue changes nothing observable.
+            val live = instance
+            if (live != null) {
+                live.updatePlaybackState()
+                return
+            }
             val i = Intent(context, PlaybackService::class.java)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(i)
             else context.startService(i)
@@ -138,6 +149,14 @@ class PlaybackService : Service() {
     private var session: MediaSession? = null
     private var lastMetaTitle: String? = null
 
+    /** Round-15 (E2): (metaKey, playing) of the notification as last posted via
+     *  nm.notify(). The ticker keeps setPlaybackState at 1 Hz (system media
+     *  controls / lockscreen position stay fresh), but the notification's
+     *  pixels are a pure function of (title/artist, playing) — re-posting only
+     *  when that pair changes drops the per-second binder transaction with
+     *  identical output. Null until the first post. */
+    private var lastNotifyKey: Pair<String, Boolean>? = null
+
     /** Round-12 item 3: the rasterized record-mark bitmap, cached — used for
      *  the notification largeIcon AND the MediaMetadata METADATA_KEY_ART (the
      *  system media card's art slot). Rasterized once; the vector intrinsics
@@ -152,6 +171,24 @@ class PlaybackService : Service() {
         override fun run() {
             val c = controller
             if (c == null || !c.isPlaying()) return
+            // Round-15: the SLEEP-TIMER countdown rides this EXISTING 1 s tick
+            // — no new thread, no wake lock, battery-neutral. Firing PAUSES
+            // playback through the controller (togglePlay → graph.pause +
+            // refresh): the service stays foreground and the notification is
+            // re-rendered as paused — never stopped, never dismissed. The
+            // deadline is consumed (persisted Off) only AFTER the pause
+            // landed: togglePlay ignores taps during the load window, and a
+            // swallowed fire simply retries on the next tick instead of
+            // silently losing the timer. A countdown that expired while the
+            // app was dead stays armed in prefs and fires on the first tick
+            // after playback resumes (restore-on-relaunch, no extra hooks).
+            if (SleepTimer.isDue(this@PlaybackService, System.currentTimeMillis())) {
+                c.onPlayPause()
+                if (!c.isPlaying()) {
+                    SleepTimer.setOff(this@PlaybackService)
+                    return   // paused — refresh() already stopped the ticker
+                }
+            }
             updatePlaybackState()
             handler.postDelayed(this, 1000L)
         }
@@ -296,8 +333,15 @@ class PlaybackService : Service() {
                 .build()
             session?.setMetadata(meta)
         }
+        // Round-15 (E2): only re-post the notification when its content
+        // actually changed — (metaKey, playing) determines every pixel of the
+        // card (title/artist text, play/pause icon+label, ongoing flag).
         val nm = getSystemService(NotificationManager::class.java)
-        nm.notify(NOTIFICATION_ID, buildNotification())
+        val notifyKey = metaKey to playing
+        if (lastNotifyKey != notifyKey) {
+            lastNotifyKey = notifyKey
+            nm.notify(NOTIFICATION_ID, buildNotification())
+        }
         // Keep position fresh ~1/sec while playing (issue 3).
         if (playing) {
             handler.removeCallbacks(ticker)

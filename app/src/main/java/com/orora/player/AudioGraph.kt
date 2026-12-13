@@ -279,7 +279,7 @@ class AudioGraph(private val context: Context) {
         }
         requestFocus()
         isPlaying = true   // writer threads are up — the UI must show playing
-        Log.d("OroraLatency", "startStream setup=${SystemClock.elapsedRealtime() - t0}ms uri=$uri")
+        if (BuildConfig.DEBUG) Log.d("OroraLatency", "startStream setup=${SystemClock.elapsedRealtime() - t0}ms uri=$uri")
         return null
     }
 
@@ -472,7 +472,7 @@ class AudioGraph(private val context: Context) {
             try { track.play() } catch (_: Exception) {}
             if (ducked) { try { track.setVolume(DUCK_VOLUME) } catch (_: Exception) {} }
             // C5 latency probe: first PCM chunk handed to AudioTrack.
-            Log.d("OroraLatency", "first-sample t=${SystemClock.elapsedRealtime()}")
+            if (BuildConfig.DEBUG) Log.d("OroraLatency", "first-sample t=${SystemClock.elapsedRealtime()}")
         }
 
         var writtenFrames = 0L
@@ -515,7 +515,41 @@ class AudioGraph(private val context: Context) {
                     try { Thread.sleep(60) } catch (_: InterruptedException) { break }
                 }
                 if (drained && writerRunning && writerGen == gen) {
-                    mainHandler.post { if (engineGen == engineAtStart) onFinished?.invoke() }
+                    mainHandler.post {
+                        if (engineGen == engineAtStart) {
+                            // Round-15 W4 fix: the GRAPH side of the sleep-timer
+                            // gate — the SAME atomic SleepTimer.consumeEndOfTrack
+                            // MainActivity.handleTrackEnd consults. Both run on
+                            // the main thread (this is a mainHandler post; the
+                            // backstop funnel is a main-dispatcher coroutine),
+                            // so the two paths serialize — whoever consumes
+                            // first wins and the other sees false and proceeds
+                            // with normal behavior. Consumed → PAUSE IN PLACE:
+                            // finishTrack() parks the graph paused-at-zero
+                            // (Play replays THIS track), focus is released, and
+                            // onFocusPaused resyncs the UI + the media record
+                            // to paused. onFinished is deliberately NOT
+                            // invoked — no auto-advance, the service stays
+                            // foreground and the notification is never killed.
+                            // NOT consumed → the original onFinished →
+                            // handleTrackEnd path (byte-identical). The old
+                            // drain-window position hold is REMOVED: with both
+                            // funnels gated the backstop can no longer advance
+                            // past an armed timer, so holding the position is
+                            // redundant — and it never armed at all for
+                            // containers whose reported totalFrames over-count
+                            // the decoded frames (the W4 race). The engineGen
+                            // guard above still cancels the post after a
+                            // skip/seek/stop.
+                            if (SleepTimer.consumeEndOfTrack(context)) {
+                                finishTrack()
+                                abandonFocus()
+                                onFocusPaused?.invoke()
+                            } else {
+                                onFinished?.invoke()
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -551,7 +585,7 @@ class AudioGraph(private val context: Context) {
         val err = startStream(inf.uri, anchorFrames)
         // Round-12 item 8: StreamError — log the classified message, not the
         // data class toString.
-        if (err != null) Log.w("Orora", "play failed: ${err.kind}: ${err.message}")
+        if (err != null && BuildConfig.DEBUG) Log.w("Orora", "play failed: ${err.kind}: ${err.message}")
     }
 
     /** User-initiated pause: capture the LISTENING position first, then stop
@@ -562,7 +596,7 @@ class AudioGraph(private val context: Context) {
         val t0 = SystemClock.elapsedRealtime()
         pauseInternal()
         abandonFocus()
-        Log.d("OroraLatency", "pause-exit dt=${SystemClock.elapsedRealtime() - t0}ms")
+        if (BuildConfig.DEBUG) Log.d("OroraLatency", "pause-exit dt=${SystemClock.elapsedRealtime() - t0}ms")
     }
 
     private fun pauseInternal() {
@@ -606,7 +640,7 @@ class AudioGraph(private val context: Context) {
         val gen = synchronized(this) { writerRunning = true; ++writerGen }
         isPlaying = true
         thread(name = "orora-audio-writer", isDaemon = true) { writerLoop(gen) }
-        Log.d("OroraLatency", "resume-exit dt=${SystemClock.elapsedRealtime() - t0}ms")
+        if (BuildConfig.DEBUG) Log.d("OroraLatency", "resume-exit dt=${SystemClock.elapsedRealtime() - t0}ms")
     }
 
     fun stop() {
@@ -644,13 +678,13 @@ class AudioGraph(private val context: Context) {
             val err = startStream(inf.uri, target)
             if (err != null) {
                 // Round-12 item 8: StreamError — log the classified message.
-                Log.w("Orora", "seek failed: ${err.kind}: ${err.message}")
+                if (BuildConfig.DEBUG) Log.w("Orora", "seek failed: ${err.kind}: ${err.message}")
                 anchorFrames = target
             } else {
                 // Round-10 issue 5: the fresh stream's MonoTap is anchored to
                 // `target`, so the spectrum's absolute-frame reads land inside
                 // the new decode window from the first pushed chunk (~1 frame).
-                Log.d("OroraLatency", "seek re-anchor frames=$target rate=${inf.sampleRate}")
+                if (BuildConfig.DEBUG) Log.d("OroraLatency", "seek re-anchor frames=$target rate=${inf.sampleRate}")
             }
         } else {
             stopEngine()   // discard the paused ring; resume() restarts at anchor

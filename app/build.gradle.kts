@@ -7,12 +7,14 @@ plugins {
 
 android {
     namespace = "com.orora.player"
-    compileSdk = 34
+    // Round-15F (Google Play release channel): compileSdk/targetSdk 36 (Android 16).
+    // Requires AGP >= 8.9.1 + Gradle >= 8.11.1 (wrapper updated accordingly).
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.orora.player"
         minSdk = 26
-        targetSdk = 34
+        targetSdk = 36
         versionCode = 1
         versionName = "1.0"
         vectorDrawables { useSupportLibrary = true }
@@ -35,6 +37,10 @@ android {
     }
     buildFeatures {
         compose = true
+        // Round-15 (S3): AGP 8 does not generate BuildConfig unless asked —
+        // every Log.x in the app is gated behind BuildConfig.DEBUG, so release
+        // builds must still have the class (emitting nothing at runtime).
+        buildConfig = true
     }
 
     composeOptions {

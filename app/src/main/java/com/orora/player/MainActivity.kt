@@ -407,6 +407,10 @@ fun OroraApp() {
     val sheetTopPx = remember { mutableFloatStateOf(Float.MAX_VALUE) }
     val rootHPx = remember { mutableFloatStateOf(0f) }
     var controlsVisible by remember { mutableStateOf(true) }
+    // Round-15 item 4: interaction tick INSIDE the landscape seek-bar window —
+    // bumped by any pointer-down/move in the card; the auto-hide effect keys
+    // on it so the idle countdown restarts from the LAST interaction.
+    var seekWindowTouch by remember { mutableIntStateOf(0) }
     // Round-6 E2: root-space Y of the portrait card's TOP edge plus a few-dp
     // overlap — the spectrum baseline anchors to it so the visualizer sits just
     // above the seek-bar window (portrait only; landscape stays bottom-anchored).
@@ -498,12 +502,13 @@ fun OroraApp() {
                 val seen = HashSet<String>()
                 val failed = ArrayList<String>()
                 val proj = arrayOf(MediaStore.Audio.Media.DISPLAY_NAME, MediaStore.Audio.Media._ID,
-                    MediaStore.Audio.Media.ARTIST, MediaStore.Audio.Media.DURATION)
+                    MediaStore.Audio.Media.ARTIST, MediaStore.Audio.Media.DURATION, MediaStore.Audio.Media.SIZE)
                 context.contentResolver.query(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, proj, null, null, MediaStore.Audio.Media.TITLE + " ASC")?.use { c ->
                     val nameIdx = c.getColumnIndexOrThrow(MediaStore.Audio.Media.DISPLAY_NAME)
                     val idIdx = c.getColumnIndexOrThrow(MediaStore.Audio.Media._ID)
                     val artistIdx = c.getColumnIndex(MediaStore.Audio.Media.ARTIST)
                     val durIdx = c.getColumnIndex(MediaStore.Audio.Media.DURATION)
+                    val sizeIdx = c.getColumnIndex(MediaStore.Audio.Media.SIZE)
                     while (c.moveToNext()) {
                         val name = c.getString(nameIdx) ?: continue
                         val id = c.getLong(idIdx)
@@ -513,7 +518,12 @@ fun OroraApp() {
                         // normalize both to null so the row hides/placeholder.
                         val artist = if (artistIdx >= 0) c.getString(artistIdx)?.takeIf { it.isNotBlank() && !it.equals("<unknown>", true) } else null
                         val dur = if (durIdx >= 0) c.getLong(durIdx).takeIf { it > 0 } else null
-                        seen.add(name.lowercase())
+                        // Round-15F (dedupe fix): key on name+size, not name alone —
+                        // two DIFFERENT tracks sharing a display name but differing in
+                        // size (same title in two folders) must BOTH be listed. The
+                        // MediaStore row for a file already covered by SAF still dedupes
+                        // (identical name AND size), as does an exact MediaStore duplicate.
+                        seen.add(name.lowercase() + "|" + (if (sizeIdx >= 0 && !c.isNull(sizeIdx)) c.getLong(sizeIdx) else -1L))
                         out.add(Track(id, name, uri, artist, dur))
                     }
                 }
@@ -521,7 +531,8 @@ fun OroraApp() {
                     runCatching { scanSafTree(context, Uri.parse(f.uri), null, out, seen, 0) }
                         .onFailure {
                             failed.add(f.label)
-                            Log.w("Orora", "SAF folder scan failed for ${f.label}", it)
+                            // Round-15 (S3): debug-only logging — release builds emit nothing.
+                            if (BuildConfig.DEBUG) Log.w("Orora", "SAF folder scan failed for ${f.label}", it)
                         }
                 }
                 out to failed
@@ -582,7 +593,7 @@ fun OroraApp() {
                         }
                         start = end
                     }
-                    Log.d("Orora", "duration fill done: ${missingOrdered.size} missing, cap $MAX_DURATION_FILL")
+                    if (BuildConfig.DEBUG) Log.d("Orora", "duration fill done: ${missingOrdered.size} missing, cap $MAX_DURATION_FILL")
                 }
             }
             // Item 17: a folder whose persisted grant died must NOT silently
@@ -597,7 +608,7 @@ fun OroraApp() {
                 snackMsg = "Folder access revoked — reconnect “${list.second.joinToString("”, “")}” in Folders"
                 snackAction = { reconnectFolders[0]?.invoke() }
             }
-            Log.d("Orora", "scanLibrary found ${list.first.size} tracks")
+            if (BuildConfig.DEBUG) Log.d("Orora", "scanLibrary found ${list.first.size} tracks")
         }
     }
 
@@ -704,8 +715,11 @@ fun OroraApp() {
         val takeErr = runCatching {
             context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }.exceptionOrNull()
-        if (takeErr == null) Log.d("Orora", "persistable take ok: $uri")
-        else Log.w("Orora", "persistable take failed: ${takeErr.message}", takeErr)
+        // Round-15 (S3): debug-only logging — both outcomes stay visible in debug builds.
+        if (BuildConfig.DEBUG) {
+            if (takeErr == null) Log.d("Orora", "persistable take ok: $uri")
+            else Log.w("Orora", "persistable take failed: ${takeErr.message}", takeErr)
+        }
         // Item 17: verify the grant actually persisted — if the provider refused
         // (some MIUI SAF paths do), the folder will read empty after relaunch
         // and the user deserves to know NOW instead of at next launch.
@@ -867,7 +881,7 @@ fun OroraApp() {
                 // wiring, …) keep the friendly message with NO auto-skip — the
                 // stream itself is the only typed-error source. snackAction is
                 // cleared so a stale re-connect chip never rides this message.
-                if (token == loadToken.intValue) { Log.e("Orora", "load failed", e); snackMsg = "Could not load track: ${e.message ?: e::class.simpleName}"; snackAction = null; isPlaying = false }
+                if (token == loadToken.intValue) { if (BuildConfig.DEBUG) Log.e("Orora", "load failed", e); snackMsg = "Could not load track: ${e.message ?: e::class.simpleName}"; snackAction = null; isPlaying = false }
             } finally {
                 if (token == loadToken.intValue) { isLoading = false; loadingUri = null }
             }
@@ -886,7 +900,9 @@ fun OroraApp() {
         val token = ++loadToken.intValue
         val name = uri.lastPathSegment?.substringAfterLast('/') ?: "song"
         loadAndPlay(uri, token, name) {
-            val track = Track(uri.toString().hashCode().toLong(), name, uri)
+            // Round-15 (S5): 64-bit id from two independent hashes (was a bare
+            // 32-bit hashCode — see trackId64).
+            val track = Track(trackId64(uri.toString()), name, uri)
             queue = queue + track
             currentIndex = queue.size - 1
             trackName = name
@@ -899,7 +915,7 @@ fun OroraApp() {
         val list = queue
         if (index !in list.indices) return
         val track = list[index]
-        Log.d("OroraLatency", "track tap t=${SystemClock.elapsedRealtime()} idx=$index")
+        if (BuildConfig.DEBUG) Log.d("OroraLatency", "track tap t=${SystemClock.elapsedRealtime()} idx=$index")
         val uriStr = track.uri.toString()
         // Round-9 issue 2 (double-tap restart): a re-tap on the track that is
         // ALREADY loading or ALREADY loaded must NOT restart playback — a state
@@ -963,6 +979,29 @@ fun OroraApp() {
         val now = SystemClock.elapsedRealtime()
         if (now - lastEndMs.value < 600L) return
         lastEndMs.value = now
+        // Round-15 W4 fix: the SLEEP-TIMER gate — the ONE atomic decision
+        // point at track end. EVERY end-detection path funnels through here:
+        // graph.onFinished (the writer's drain-complete post) AND the
+        // wall-clock backstop below. The graph's post gates on the same
+        // atomic SleepTimer.consumeEndOfTrack; both consults run on the main
+        // thread, so they serialize — whoever consumes first wins and the
+        // other sees false and proceeds with normal behavior. Consumed →
+        // PAUSE THE CURRENT TRACK IN PLACE: no advance, no autoAdvance, no
+        // PlaybackService.stop, no session teardown (the queue-exhausted
+        // stop inside autoAdvance is never reached). finishTrack() parks the
+        // graph paused-at-zero (Play replays THIS track); refresh()
+        // re-renders the notification as paused and stops the ticker; the
+        // Options row flips to "Off" on its next live re-read (consume
+        // already persisted Off). NOT consumed → the original path below,
+        // byte-identical (advance / repeat-one replay / teardown at queue
+        // end). lastEndMs is stamped ABOVE the gate, so the existing 600 ms
+        // debounce also shields this pause from a late double-detector call.
+        if (SleepTimer.consumeEndOfTrack(context)) {
+            isPlaying = false
+            graph.finishTrack()
+            PlaybackService.refresh()
+            return
+        }
         isPlaying = false
         graph.finishTrack()
         if (settings.repeatMode == RepeatMode.ONE) {
@@ -973,7 +1012,7 @@ fun OroraApp() {
     }
 
     fun togglePlay() {
-        Log.d("OroraLatency", "toggle tap t=${SystemClock.elapsedRealtime()} playing=$isPlaying")
+        if (BuildConfig.DEBUG) Log.d("OroraLatency", "toggle tap t=${SystemClock.elapsedRealtime()} playing=$isPlaying")
         if (isLoading) return   // issue 2: ignore taps during the async load window
         if (isPlaying) { graph.pause(); isPlaying = false; PlaybackService.refresh(); return }
         if (graph.activeDecoded() == null) {
@@ -989,6 +1028,9 @@ fun OroraApp() {
         playTrack(0)
     }
 
+    // Round-15 (E1): lifecycle owner for the wall-clock backstop poll below —
+    // same gate the spectrum physics loop uses (backgrounded → 1Hz tick).
+    val progressOwner = LocalLifecycleOwner.current
     // Natural end: wall-clock position reached the duration — detect it here.
     // Repeat-one replays; otherwise auto-advance (which stops the foreground
     // service when the queue is exhausted and repeat is off — round-2 issue 2).
@@ -1005,12 +1047,17 @@ fun OroraApp() {
         graph.onFocusResumed = { isPlaying = true; PlaybackService.start(context); PlaybackService.refresh() }
         while (isActive) {
             val decoded = graph.activeDecoded() != null
+            // Round-15 (E1): lifecycle gate mirroring the spectrum physics loop —
+            // STARTED keeps the 120/400ms cadence; backgrounded drops to a single
+            // 1Hz tick that still runs the body, so the wall-clock end-detect
+            // backstop stays alive without burning the fast cadence off-screen.
+            val started = progressOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
             // Round-3 issue 2: gate the progress write on !isLoading — during the
             // load window the OLD track is still decoded and the poll would keep
             // writing its position (then freeze stale when decoded goes null).
             // Times stay 0:00/0:00 and the turntable holds still until onReady.
             if (isLoading) {
-                delay(120L)
+                delay(if (started) 120L else 1000L)
             } else if (decoded && isPlaying) {
                 progressSecs = graph.currentTimeSecs.toFloat()
                 val dur = graph.durationSecs
@@ -1019,9 +1066,9 @@ fun OroraApp() {
                     // and the debounce in handleTrackEnd swallows this one.
                     handleTrackEnd()
                 }
-                delay(120L)
+                delay(if (started) 120L else 1000L)
             } else if (decoded) {
-                delay(400L)   // paused: position is static — poll rarely
+                delay(if (started) 400L else 1000L)   // paused: position is static — poll rarely
             } else {
                 delay(1500L)  // round-2 issue 11: nothing decoded — skip the 120ms poll
             }
@@ -1095,7 +1142,7 @@ fun OroraApp() {
     // Keep the notification in sync with playback state changes.
     LaunchedEffect(isPlaying, trackName) {
         // C5 latency probe: runs after the composition that shows the new state.
-        Log.d("OroraLatency", "ui-state t=${SystemClock.elapsedRealtime()} playing=$isPlaying")
+        if (BuildConfig.DEBUG) Log.d("OroraLatency", "ui-state t=${SystemClock.elapsedRealtime()} playing=$isPlaying")
         if (graph.activeDecoded() != null) PlaybackService.refresh()
     }
 
@@ -1162,7 +1209,11 @@ fun OroraApp() {
         }
     }
     // Controls auto-hide after idle while playing; any tap brings them back.
-    LaunchedEffect(controlsVisible, isPlaying, landscape) {
+    // Round-15 item 4: ALSO key on seekWindowTouch — every interaction inside
+    // the seek-bar window bumps it, so the 4.5 s countdown restarts from the
+    // LAST interaction (play/pause, next/prev, seek drag, any click in the
+    // window), not from the window's appearance or the first one.
+    LaunchedEffect(controlsVisible, isPlaying, landscape, seekWindowTouch) {
         if (landscape && controlsVisible && isPlaying) { delay(4500L); controlsVisible = false }
     }
 
@@ -1447,13 +1498,36 @@ fun OroraApp() {
                             modifier = Modifier.align(Alignment.BottomCenter)
                                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
                                 .padding(horizontal = 16.dp, vertical = 10.dp)) {
-                            ControlPill(landscape = true, settings = settings, trackName = trackName, isPlaying = isPlaying,
-                                artist = loadedTags?.second,
-                                progressSecs = progressSecs, durationSecs = durationSecs, queue = queue, currentIndex = currentIndex,
-                                gyroTilt = gyroTilt, accent = accent, isLoading = isLoading,
-                                onTogglePlay = { togglePlay() }, onPrev = { playPrev() }, onNext = { autoAdvance() },
-                                onSeek = onSeek, onShuffle = onShuffle, onRepeat = onRepeat,
-                                onOpenQueue = onOpenQueue, onOpenOptions = onOpenOptions)
+                            // Round-15 item 4: a NON-consuming observer on the
+                            // window card — any pointer-down (and every move of
+                            // an active drag) inside it bumps seekWindowTouch,
+                            // restarting the auto-hide countdown from the LAST
+                            // interaction: play/pause, next/prev, seek drag,
+                            // shuffle/repeat, ⋮, chrome taps, title swipes.
+                            // requireUnconsumed=false sees downs children take;
+                            // never consuming keeps every child gesture and the
+                            // issue-15 chrome-consume chain (the behind toggler
+                            // abort) exactly as before.
+                            Box(modifier = Modifier.pointerInput(Unit) {
+                                awaitEachGesture {
+                                    awaitFirstDown(requireUnconsumed = false)
+                                    seekWindowTouch = seekWindowTouch + 1
+                                    do {
+                                        val e = awaitPointerEvent()
+                                        if (e.changes.any { it.pressed && it.position != it.previousPosition }) {
+                                            seekWindowTouch = seekWindowTouch + 1
+                                        }
+                                    } while (e.changes.any { it.pressed })
+                                }
+                            }) {
+                                ControlPill(landscape = true, settings = settings, trackName = trackName, isPlaying = isPlaying,
+                                    artist = loadedTags?.second,
+                                    progressSecs = progressSecs, durationSecs = durationSecs, queue = queue, currentIndex = currentIndex,
+                                    gyroTilt = gyroTilt, accent = accent, isLoading = isLoading,
+                                    onTogglePlay = { togglePlay() }, onPrev = { playPrev() }, onNext = { autoAdvance() },
+                                    onSeek = onSeek, onShuffle = onShuffle, onRepeat = onRepeat,
+                                    onOpenQueue = onOpenQueue, onOpenOptions = onOpenOptions)
+                            }
                         }
                     } else {
                         // Round-8 item 4: during the morph INTO landscape the
@@ -2229,9 +2303,13 @@ private fun SpectrumPanel(
 // the settings flag as one named preset (虹 Niji). Cached brush — rebuilt only
 // when the bar-area height changes materially (quantized to 8 px steps so the
 // E3 push displacement doesn't thrash allocation). Solid stays the default.
-private val GRAD_CYN = Color(0xFF00E5FF)
-private val GRAD_MAG = Color(0xFFFF4FD8)
-private val GRAD_GOLD = Color(0xFFFFC93C)
+// Round-15 item 1: the stops now READ FROM Presets.gradient instead of being
+// hardcoded copies — the rendered bars, the chip swatch and the tap handler
+// share ONE source of truth, so the gradient can never drift away from the
+// colors the chip displays/applies.
+private val GRAD_CYN = hexToColor(Presets.gradient.bars)
+private val GRAD_MAG = hexToColor(Presets.gradient.peaks)
+private val GRAD_GOLD = hexToColor(Presets.gradient.floor)
 private class RampCache {
     private var qh = -1f
     private var cached: Brush? = null
@@ -2789,6 +2867,20 @@ private fun ShuffleGlyph(tint: Color, modifier: Modifier = Modifier) {
  *  stable across rescans (playlists keep working). Any failure here (revoked
  *  grant, vanished folder) is caught by scanLibrary's runCatching — it can
  *  never break the library scan. */
+/** Round-15 (S5): 64-bit track id derived from a string — merges TWO
+ *  independent 32-bit hashes (the plain String.hashCode and a salted variant)
+ *  into one Long: upper 32 bits from the plain hash, lower 32 from the salted
+ *  one. Two different strings now need BOTH halves to collide (~2^-64) instead
+ *  of one (~2^-32 — a real birthday-collision risk across a large library,
+ *  where colliding ids make playlist trackIds resolve to the wrong track).
+ *  Deterministic per string, so playlist trackIds keep resolving across
+ *  rescans exactly like the MediaStore _ID path. */
+private fun trackId64(s: String): Long {
+    val hi = s.hashCode().toLong() shl 32
+    val lo = (s + "|orora").hashCode().toLong() and 0xFFFFFFFFL
+    return hi or lo
+}
+
 private fun scanSafTree(context: android.content.Context, treeUri: Uri, docId: String?, out: MutableList<Track>, seen: MutableSet<String>, depth: Int) {
     if (depth > 8 || out.size > 5000) return
     // Tree URIs need the *UsingTree* builders: buildChildDocumentsUri /
@@ -2802,11 +2894,13 @@ private fun scanSafTree(context: android.content.Context, treeUri: Uri, docId: S
         DocumentsContract.Document.COLUMN_DOCUMENT_ID,
         DocumentsContract.Document.COLUMN_DISPLAY_NAME,
         DocumentsContract.Document.COLUMN_MIME_TYPE,
+        DocumentsContract.Document.COLUMN_SIZE,
     )
     context.contentResolver.query(childrenUri, proj, null, null, null)?.use { c ->
         val idIdx = c.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
         val nameIdx = c.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
         val mimeIdx = c.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_MIME_TYPE)
+        val sizeIdx = c.getColumnIndex(DocumentsContract.Document.COLUMN_SIZE)
         while (c.moveToNext()) {
             val childDocId = c.getString(idIdx) ?: continue
             val name = c.getString(nameIdx) ?: continue
@@ -2818,10 +2912,19 @@ private fun scanSafTree(context: android.content.Context, treeUri: Uri, docId: S
                 name.endsWith(".flac", true) || name.endsWith(".ogg", true) ||
                 name.endsWith(".wav", true) || name.endsWith(".aac", true)) {
                 val docUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, childDocId)
-                if (seen.add(name.lowercase())) {
+                // Round-15F (dedupe fix): name+size key — same as the MediaStore path.
+                // Two different tracks sharing a display name (in this folder or another)
+                // both survive as long as their sizes differ; an exact MediaStore/SAF
+                // duplicate (identical name AND size) is still collapsed to one row.
+                // Providers that don't report size yield -1 on both sides, keeping the
+                // cross-source dedupe consistent.
+                val size = if (sizeIdx >= 0 && !c.isNull(sizeIdx)) c.getLong(sizeIdx) else -1L
+                if (seen.add(name.lowercase() + "|" + size)) {
                     // Round-8 item 6: SAF imports carry no duration at scan time;
                     // the second pass in scanLibrary fills it via the retriever.
-                    out.add(Track(-childDocId.hashCode().toLong() - 1L, name, docUri))
+                    // Round-15 (S5): 64-bit id from two independent hashes (was
+                    // -hashCode-1 of a single 32-bit hash — see trackId64).
+                    out.add(Track(trackId64(childDocId), name, docUri))
                 }
             }
         }

@@ -1201,7 +1201,19 @@ internal fun ThemesTab(
                     label = {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             preset.run {
-                                listOf(bars, peaks, floor).forEach { hex ->
+                                // Round-15 item 1: display EVERY color the tap
+                                // applies — bars + peaks + floor PLUS the accent
+                                // when it differs from all three (Goa's mandala
+                                // orange #E8722A was applied but never displayed).
+                                // Presets whose accent equals one of the triple
+                                // (all the 和色 sets + Niji) keep the 3-dot look.
+                                // NB: `preset.accent` is QUALIFIED — the enclosing
+                                // ThemesTab `accent: Color` param shadows the
+                                // receiver's String accent inside run { }.
+                                val swatch = if (listOf(bars, peaks, floor).none { it.equals(preset.accent, true) })
+                                    listOf(bars, peaks, floor, preset.accent)
+                                else listOf(bars, peaks, floor)
+                                swatch.forEach { hex ->
                                     Box(
                                         modifier = Modifier
                                             .size(10.dp)
@@ -1251,7 +1263,16 @@ internal fun ThemesTab(
                 label = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Presets.gradient.run {
-                            listOf(bars, peaks, floor).forEach { hex ->
+                            // Round-15 item 1: same swatch rule as the solid
+                            // chips — every color the tap applies must be
+                            // displayed. Niji's accent currently equals peaks
+                            // (3 dots); the rule stays true if the palette moves.
+                            // NB: qualified for the same ThemesTab `accent`
+                            // shadowing reason as the solid chips above.
+                            val swatch = if (listOf(bars, peaks, floor).none { it.equals(Presets.gradient.accent, true) })
+                                listOf(bars, peaks, floor, Presets.gradient.accent)
+                            else listOf(bars, peaks, floor)
+                            swatch.forEach { hex ->
                                 Box(
                                     modifier = Modifier
                                         .size(10.dp)

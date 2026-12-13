@@ -46,6 +46,17 @@ object Presets {
         // colorway (retro Goan moto-culture): teal body + cream pinstriping +
         // deep-teal floor + mandala-orange accent. Label exactly "Goa".
         SpectrumPreset("goa",     "Goa",          "#17827E", "#F2E8D5", "#0B4A47", "#E8722A"),
+        // Round-15 item 2: five KUBRICK-film palettes. 60:30:10 discipline:
+        // bars = the 60% dominant field color, accent = the 30% UI tint,
+        // peaks = the 10% pop (peak caps); floor = a darker variant of bars.
+        // Labels are the ≤4-char film names. Item 1's swatch rule displays
+        // every color a tap applies — these accents differ from the triple,
+        // so their chips render a 4th (accent) dot.
+        SpectrumPreset("ruby", "RUBY", "#A51E2E", "#EDE4D0", "#571019", "#D9A441"), // The Shining — crimson field / gold UI / ivory-cream caps
+        SpectrumPreset("hal",  "HAL",  "#4A6D8C", "#D94032", "#24384F", "#F0F3F5"), // 2001 — steel-blue field / clinical-white UI / red-eye caps
+        SpectrumPreset("ludo", "LUDO", "#6B4A9E", "#F4F2EC", "#33205A", "#EE781E"), // A Clockwork Orange — violet field / orange UI / stark-white caps
+        SpectrumPreset("lynd", "LYND", "#6C7A4C", "#F7E7B4", "#353F23", "#DE9A33"), // Barry Lyndon — olive field / amber UI / candle-cream caps
+        SpectrumPreset("eyes", "EYES", "#425366", "#E0B44F", "#202B38", "#C4485A"), // Eyes Wide Shut — midnight-slate field / deep-red UI / candle-gold caps
     )
 
     /** Round-6 E6: the previous cyan→magenta→gold height gradient as one named
