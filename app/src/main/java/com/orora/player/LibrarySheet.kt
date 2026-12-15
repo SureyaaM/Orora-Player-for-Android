@@ -1223,19 +1223,12 @@ internal fun ThemesTab(
                     label = {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             preset.run {
-                                // Round-15 item 1: display EVERY color the tap
-                                // applies, bars + peaks + floor PLUS the accent
-                                // when it differs from all three (Goa's mandala
-                                // orange #E8722A was applied but never displayed).
-                                // Presets whose accent equals one of the triple
-                                // (all the 和色 sets + Niji) keep the 3-dot look.
-                                // NB: `preset.accent` is QUALIFIED, the enclosing
-                                // ThemesTab `accent: Color` param shadows the
-                                // receiver's String accent inside run { }.
-                                val swatch = if (listOf(bars, peaks, floor).none { it.equals(preset.accent, true) })
-                                    listOf(bars, peaks, floor, preset.accent)
-                                else listOf(bars, peaks, floor)
-                                swatch.forEach { hex ->
+                                // Owner rule: a palette is ALWAYS 3 colors
+                                // (accent + spectrum/bars + peak). The floor is
+                                // an internal rendering detail (bars darkened
+                                // ×0.5), not a user-facing color — it is NOT
+                                // shown as a swatch dot.
+                                listOf(bars, peaks, preset.accent).forEach { hex ->
                                     Box(
                                         modifier = Modifier
                                             .size(10.dp)
