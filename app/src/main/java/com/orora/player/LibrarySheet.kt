@@ -1,6 +1,7 @@
 package com.orora.player
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.clickable
@@ -94,6 +95,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
@@ -112,7 +114,7 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.runtime.ProvidableCompositionLocal
 import androidx.compose.runtime.compositionLocalOf
 
-// ── Design tokens — macOS family alignment (macos_ref REPORT §0/§2.1) ─────────
+// ── Design tokens, macOS family alignment (macos_ref REPORT §0/§2.1) ─────────
 // Sheet background = the macOS sidebar panel color (#08090B = panel@50% over
 // black). Rows are TRANSPARENT over it; the solid chip (#171A21) survives only
 // inside dialogs + chips, which mirror macOS's #101216 popover panels.
@@ -128,13 +130,13 @@ private val RowShape = RoundedCornerShape(6.dp)   // macOS row radius = 6
 private val MinRowHeight = 48.dp                  // touch floor (macOS 39pt too small for fingers)
 
 /** C6: the play state reaches the queue rows' equalizer without touching
- *  LibrarySheet's compiled signature — MainActivity provides it above the
+ *  LibrarySheet's compiled signature, MainActivity provides it above the
  *  sheet. Defaults to false so standalone previews keep working. */
 val LocalIsPlaying: ProvidableCompositionLocal<Boolean> = compositionLocalOf { false }
 
 /**
  * Content of the Orora Player library bottom sheet: Queue / Playlists / Themes tabs.
- * Rendered inside the parent's ModalBottomSheet (containerColor #12141A) — this
+ * Rendered inside the parent's ModalBottomSheet (containerColor #12141A), this
  * composable draws only the sheet content, no Scaffold of its own.
  */
 @Composable
@@ -164,22 +166,27 @@ fun LibrarySheet(
     // Item 1/3 (feedback round 7): the parent wires a vertical detent drag onto
     // the tab row so the sheet moves from anywhere above the scrolling list.
     headerModifier: Modifier = Modifier,
-    // Round-8 item 3: EMBEDDED mode — the same sheet content rendered as the
+    // Round-8 item 3: EMBEDDED mode, the same sheet content rendered as the
     // always-visible home pane above the now-playing card (portrait). The pane
     // draws its own rounded top corners and never carries a close affordance:
     // in portrait it is home, not a window.
     embedded: Boolean = false,
     // Round-12 CONTRACT 1: PARENT-OWNED library-search state. The Activity's
-    // BackHandler reads it to close search (not the sheet) on back. REQUIRED —
-    // no default — so the parent must wire it: MainActivity creates
+    // BackHandler reads it to close search (not the sheet) on back. REQUIRED,
+    // no default, so the parent must wire it: MainActivity creates
     // `val searchState = remember { mutableStateOf(false) }` and passes it in.
     // QueueTab reads/writes searchState.value; the query text stays private.
     searchState: MutableState<Boolean>,
+    // Round-16 issue 5: SAF folder URIs whose persistable grant is genuinely
+    // lost (MainActivity checks them against persistedUriPermissions at scan
+    // time). Surfaced ONLY inside the Folders tab (a Reconnect row), never as
+    // a top snack. Defaults to empty so standalone previews keep working.
+    folderIssues: Set<String> = emptySet(),
 ) {
     val tab = selectedTab
     val accent = settings.accentColor
 
-    // Round-10 item 14: the CLIP must come BEFORE the background — with the old
+    // Round-10 item 14: the CLIP must come BEFORE the background, with the old
     // order the square background painted over the rounded clip, leaving the
     // home pane with square top corners and a hard seam against the spectrum.
     Column(modifier = Modifier
@@ -200,7 +207,7 @@ fun LibrarySheet(
                     )
                 }
             },
-            // Round-10 item 14: no divider line — the themes window top carries
+            // Round-10 item 14: no divider line, the themes window top carries
             // none, and the home pane top must read like it (rounded, no seam).
             divider = { if (!embedded) HorizontalDivider(thickness = 1.dp, color = DividerColor) },
         ) {
@@ -208,7 +215,7 @@ fun LibrarySheet(
                 selected = tab == 0,
                 onClick = { onTabSelected(0) },
                 text = { Text("Queue") },
-                // C6: macOS music.note.list — list lines + eighth note, 2dp stroke.
+                // C6: macOS music.note.list, list lines + eighth note, 2dp stroke.
                 icon = { QueueListGlyph(tint = if (tab == 0) accent else TextMuted) },
                 selectedContentColor = accent,
                 unselectedContentColor = TextMuted,
@@ -217,7 +224,7 @@ fun LibrarySheet(
                 selected = tab == 1,
                 onClick = { onTabSelected(1) },
                 text = { Text("Playlists") },
-                // C6: macOS text.line.3.text — 3 lines (18/14/10) + play triangle.
+                // C6: macOS text.line.3.text, 3 lines (18/14/10) + play triangle.
                 icon = { PlaylistLinesGlyph(tint = if (tab == 1) accent else TextMuted) },
                 selectedContentColor = accent,
                 unselectedContentColor = TextMuted,
@@ -270,6 +277,7 @@ fun LibrarySheet(
                 onRescan = onRescan,
                 onAddSongs = onAddSongs,
                 modifier = Modifier.weight(1f),
+                folderIssues = folderIssues,
             )
         }
     }
@@ -288,12 +296,12 @@ private fun QueueTab(
     onAddSongs: () -> Unit,
     onSearchOpen: () -> Unit = {},
     // Round-12 CONTRACT 1: parent-owned search state (see LibrarySheet). REQUIRED
-    // — QueueTab reads/writes searchState.value; `query` stays private here.
+    //, QueueTab reads/writes searchState.value; `query` stays private here.
     searchState: MutableState<Boolean>,
     accent: Color,
     modifier: Modifier = Modifier,
 ) {
-    // R4-critic item 6: search state — the field row collapses to the caps
+    // R4-critic item 6: search state, the field row collapses to the caps
     // header when the query is empty and the field unfocused; while active it
     // filters rows by name/artist (case-insensitive, original indices kept).
     // Round-12 CONTRACT 1: the ACTIVE flag is now the parent's searchState
@@ -302,7 +310,7 @@ private fun QueueTab(
     var fieldFocused by remember { mutableStateOf(false) }
     val focusRequester = remember { FocusRequester() }
     // fix9: the field emits a SPURIOUS onFocusEvent(isFocused=false) the moment
-    // it mounts inside AnimatedVisibility — before the 80ms deferred focus
+    // it mounts inside AnimatedVisibility, before the 80ms deferred focus
     // request lands. Collapsing on that first unfocused event killed the toggle
     // instantly (searchActive true→false in ~47ms, field never drawn). Only
     // collapse after the field has ACTUALLY held focus once.
@@ -311,7 +319,7 @@ private fun QueueTab(
         if (searchState.value) { kotlinx.coroutines.delay(80); runCatching { focusRequester.requestFocus() } }
     }
     // Round-12 CONTRACT 1: closing search (parent BackHandler, toggle, or blur)
-    // also clears the query — the filter resets with the field.
+    // also clears the query, the filter resets with the field.
     LaunchedEffect(searchState.value) {
         if (!searchState.value) query = ""
     }
@@ -322,7 +330,7 @@ private fun QueueTab(
             .filter { (_, t) -> t.name.contains(q, true) || t.artist?.contains(q, true) == true }
     }
     Column(modifier = modifier.fillMaxWidth()) {
-        // R4-critic item 5 caps header — round-9 item 11: the "QUEUE" label
+        // R4-critic item 5 caps header, round-9 item 11: the "QUEUE" label
         // is GONE; the row reads just "<source> (<count>)" (e.g. "Library (5)").
         Row(
             modifier = Modifier
@@ -352,11 +360,11 @@ private fun QueueTab(
                 TextButton(onClick = onShowLibrary) { Text("Library", color = accent) }
             }
             // Round-9 item 12: the "+" (add songs) button next to search is
-            // REMOVED — songs arrive via the Folders tab / file picker; the
+            // REMOVED, songs arrive via the Folders tab / file picker; the
             // header keeps only search (+ the Library restore chip).
         }
 
-        // R4-critic item 6: the search row (Sidebar.swift:154-163) — 6dp-radius
+        // R4-critic item 6: the search row (Sidebar.swift:154-163), 6dp-radius
         // #101216 field, faint magnifying-glass glyph, 13sp input. Collapses
         // back to the caps header when empty + unfocused.
         AnimatedVisibility(
@@ -421,7 +429,7 @@ private fun QueueTab(
             }
         } else {
             val listState = rememberLazyListState()
-            // Round-12 item 2: the list must NOT jump on every track change —
+            // Round-12 item 2: the list must NOT jump on every track change,
             // the highlight glides on its own (QueueRow animates the selection
             // color); the list scrolls SMOOTHLY only when the playing row is
             // off-screen (Spotify behavior). Round-11's unconditional
@@ -436,7 +444,7 @@ private fun QueueTab(
                 }
             }
             // Search released (or tab opened): bring the playing row into view
-            // once the UNFILTERED rows land — snapshotFlow waits for them,
+            // once the UNFILTERED rows land, snapshotFlow waits for them,
             // because `rows` only recomputes after the query clears.
             LaunchedEffect(searchState.value) {
                 if (searchState.value) return@LaunchedEffect
@@ -471,7 +479,7 @@ private fun QueueTab(
 }
 
 /** R4-critic item 6: the macOS 'magnifyingglass' glyph (Sidebar.swift:154-163)
- *  per REPORT §5 — circle radius 6.5 + 45° handle in a 24dp box, 2dp stroke,
+ *  per REPORT §5, circle radius 6.5 + 45° handle in a 24dp box, 2dp stroke,
  *  round caps. */
 @Composable
 private fun SearchGlyph(tint: Color, modifier: Modifier = Modifier.size(18.dp)) {
@@ -485,12 +493,12 @@ private fun SearchGlyph(tint: Color, modifier: Modifier = Modifier.size(18.dp)) 
 
 @Composable
 private fun QueueRow(track: Track, isActive: Boolean, accent: Color, onClick: () -> Unit) {
-    // C6: macOS queue row (REPORT §3 / Sidebar.swift:270-300) — transparent
+    // C6: macOS queue row (REPORT §3 / Sidebar.swift:270-300), transparent
     // over the #08090B sheet, current row = accent@0.12 ONLY (no solid chip),
     // radius 6, 48dp min height, 13sp title (accent when current), 11sp artist
     // #8A94A8, 11sp mono duration #5A6478 ("–:––" when unknown), 16dp
     // equalizer slot (3 capsules 2.5dp wide, heights [6,11,5], accent,
-    // bottom-aligned, scale-in 150ms) — NO index numbers.
+    // bottom-aligned, scale-in 150ms), NO index numbers.
     val isPlaying = LocalIsPlaying.current
     val titleStyle = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp)
     // Round-12 item 2: the selection highlight GLIDES between rows (~250 ms)
@@ -512,7 +520,7 @@ private fun QueueRow(track: Track, isActive: Boolean, accent: Color, onClick: ()
             .padding(horizontal = 12.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // 16dp indicator slot — EMPTY when inactive so titles never shift.
+        // 16dp indicator slot, EMPTY when inactive so titles never shift.
         Box(modifier = Modifier.width(16.dp), contentAlignment = Alignment.BottomCenter) {
             androidx.compose.animation.AnimatedVisibility(
                 visible = isActive && isPlaying,
@@ -527,7 +535,7 @@ private fun QueueRow(track: Track, isActive: Boolean, accent: Color, onClick: ()
             }
         }
         Spacer(Modifier.width(8.dp))
-        // Round-6 override 6: width-aware HEAD truncation (code-point/emoji safe) —
+        // Round-6 override 6: width-aware HEAD truncation (code-point/emoji safe),
         // keep as many leading chars as fit, single trailing ellipsis (the most
         // important info is at the start). Char budget is the first-frame fallback
         // until the width is known. The result always fits, so TextOverflow never
@@ -638,7 +646,7 @@ private fun PlaylistsTab(
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
-                        text = "No playlists yet — create one with +",
+                        text = "No playlists yet, create one with +",
                         style = MaterialTheme.typography.bodyMedium,
                         color = TextFaint,
                     )
@@ -738,7 +746,7 @@ private fun PlaylistsTab(
         )
     }
 
-    // Round-10 item 4: RE-ADD dialog — lists the FULL library (every scanned
+    // Round-10 item 4: RE-ADD dialog, lists the FULL library (every scanned
     // track, not just what's already in the playlist), with the playlist's
     // current tracks PRE-CHECKED. The user can check new ones AND uncheck old
     // ones in the same session; Save commits the checked set as the playlist's
@@ -758,7 +766,7 @@ private fun PlaylistsTab(
                         .verticalScroll(rememberScrollState()),
                 ) {
                     if (library.isEmpty()) {
-                        Text("Library is empty — add songs first.",
+                        Text("Library is empty, add songs first.",
                             style = MaterialTheme.typography.bodyMedium, color = TextFaint)
                     } else {
                         library.forEach { t ->
@@ -800,7 +808,7 @@ private fun PlaylistsTab(
             confirmButton = {
                 TextButton(
                     onClick = {
-                        // Commit the checked set as the new track list — kept
+                        // Commit the checked set as the new track list, kept
                         // tracks keep their order, unchecked drop, new append.
                         val kept = entry.trackIds.filter { it in selectedIds }
                         val added = library.map { it.id }.filter { it in selectedIds && it !in currentIds }
@@ -873,7 +881,7 @@ private fun PlaylistRow(
  * Minimal playlist-detail view: song list with drag handles, play and delete.
  * Drag-to-reorder lifts the pressed row on long-press (safer against the
  * vertical scroll than a plain draggable), follows the finger, and drops to a
- * new order that is persisted through PlaylistStore.reorder — one save, so it
+ * new order that is persisted through PlaylistStore.reorder, one save, so it
  * survives restarts (trackIds order is what the store persists). The moving
  * row is lifted (scale + elevation + accent border); the rest shift via each
  * row's own translationY around the dragged slot.
@@ -930,7 +938,7 @@ private fun PlaylistDetailView(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = "${tracks.size} tracks — hold a row to reorder",
+                    text = "${tracks.size} tracks, hold a row to reorder",
                     style = MaterialTheme.typography.labelSmall,
                     color = TextMuted,
                     maxLines = 1,
@@ -961,7 +969,7 @@ private fun PlaylistDetailView(
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    text = "No songs yet — tap + to add some",
+                    text = "No songs yet, tap + to add some",
                     style = MaterialTheme.typography.bodyMedium,
                     color = TextFaint,
                 )
@@ -1032,7 +1040,7 @@ private fun PlaylistDetailView(
                                         dragY = 0f
                                         dragIndex = -1
                                         if (to != from && from in shown.indices && to in shown.indices) {
-                                            // Move within the store's FULL id list —
+                                            // Move within the store's FULL id list,
                                             // ids that no longer resolve to a track
                                             // stay put instead of being dropped.
                                             val full = entry.trackIds.toMutableList()
@@ -1090,6 +1098,15 @@ private fun PlaylistDetailView(
 }
 
 // ── Tab 3: Themes ──────────────────────────────────────────────────────────────
+// Round-16 issue 3 overhaul: the Themes section is EXACTLY three rows,
+// "Accent color" (the former Theme presets row, renamed), "Spectrum preset"
+// (the 16 built-in palettes + saved packs as chips, issue 3.e) and "Custom
+// color" (three color dots, Accent / Spectrum / Peak, opening the
+// dependency-free ColorWheelDialog, issue 3.d). ALL hex-code text fields are
+// GONE (issue 3.d): the round-14 HexEditorRow (with its dirty-flag commit
+// logic) is deleted with them; the wheel writes normalized hexes directly to
+// the same prefs keys, so every downstream consumer (spectrum canvas, chips,
+// resolvedAccentHex) is unchanged.
 
 @Composable
 internal fun ThemesTab(
@@ -1101,6 +1118,8 @@ internal fun ThemesTab(
     var showSavePack by remember { mutableStateOf(false) }
     var packName by remember { mutableStateOf("") }
     var pendingPackDelete by remember { mutableStateOf<ColorPack?>(null) }
+    // Round-16 issue 3.d: which role's color wheel is open (null = closed).
+    var wheelRole by remember { mutableStateOf<String?>(null) }
     val packs = settings.packs
 
     Column(
@@ -1110,13 +1129,14 @@ internal fun ThemesTab(
             .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        // ── Theme presets ──
-        SectionHeader("Theme presets")
+        // ── Accent color ── (issue 3.c: renamed from "Theme presets"; the
+        // existing accent presets stay selectable exactly as before)
+        SettingsSectionHeader("Accent color")
         Row(
             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            // Round-10 item 15: the dead "Custom…" chip is GONE — it never did
+            // Round-10 item 15: the dead "Custom…" chip is GONE, it never did
             // anything (empty accent, no action). A custom color surface now
             // exists ONLY as saved packs, which render dynamically from the
             // store in the "Color packs" section below. The internal
@@ -1147,7 +1167,7 @@ internal fun ThemesTab(
                         }
                     },
                     leadingIcon = null,
-                    // C6: macOS theme-row check — accent checkmark trailing, 14dp;
+                    // C6: macOS theme-row check, accent checkmark trailing, 14dp;
                     // the slot is ALWAYS reserved so the chip never resizes on
                     // selection (REPORT §5).
                     trailingIcon = {
@@ -1168,11 +1188,13 @@ internal fun ThemesTab(
             }
         }
 
-        // ── Round-5 change 3: spectrum presets — three coordinated colors from a
-        // traditional Japanese color book. Tapping one writes bars + peaks + floor
-        // in a single commit; typing any hex below re-matches the preset when the
-        // triplet agrees again (the selected check is derived from the live hexes).
-        SectionHeader("Spectrum presets")
+        // ── Spectrum preset ── (issue 3.g: the 16 tabulated palettes, the
+        // 和色 + Kubrick sets are deleted in Settings.kt. Tapping one writes
+        // bars + peaks + floor + accent in a single commit (the FULL
+        // combination); the Accent color row and the custom dots then act as
+        // manual overrides. The selected check is derived from the live hexes,
+        // so a manual override correctly de-selects the palette.)
+        SettingsSectionHeader("Spectrum preset")
         Row(
             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1189,7 +1211,7 @@ internal fun ThemesTab(
                         settings.peakHex = preset.peaks
                         settings.floorHex = preset.floor
                         settings.gradientMode = false   // solid presets stay solid (E6)
-                        // Round-12 item 9: the preset ALSO carries an accent —
+                        // Round-12 item 9: the preset ALSO carries an accent,
                         // write it and flip theme to "custom" so
                         // resolvedAccentHex honors it (bars + peaks + floor +
                         // UI accent all move together; previously the accent
@@ -1202,12 +1224,12 @@ internal fun ThemesTab(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             preset.run {
                                 // Round-15 item 1: display EVERY color the tap
-                                // applies — bars + peaks + floor PLUS the accent
+                                // applies, bars + peaks + floor PLUS the accent
                                 // when it differs from all three (Goa's mandala
                                 // orange #E8722A was applied but never displayed).
                                 // Presets whose accent equals one of the triple
                                 // (all the 和色 sets + Niji) keep the 3-dot look.
-                                // NB: `preset.accent` is QUALIFIED — the enclosing
+                                // NB: `preset.accent` is QUALIFIED, the enclosing
                                 // ThemesTab `accent: Color` param shadows the
                                 // receiver's String accent inside run { }.
                                 val swatch = if (listOf(bars, peaks, floor).none { it.equals(preset.accent, true) })
@@ -1239,40 +1261,24 @@ internal fun ThemesTab(
                     border = null,
                 )
             }
-            // Round-6 E6: the ONE gradient preset — 虹 Niji (rainbow). Tapping it
-            // enables gradient mode; its hex triple is the fixed cyan→magenta→gold
-            // stop set AND the chip swatches. Any other preset tap, or typing any
-            // hex below, switches back to solid (solid stays the default).
-            val nijiActive = settings.gradientMode &&
-                Presets.gradient.bars.equals(settings.mainHex, true) &&
-                Presets.gradient.peaks.equals(settings.peakHex, true) &&
-                Presets.gradient.floor.equals(settings.floorHex, true)
-            FilterChip(
-                selected = nijiActive,
-                onClick = {
-                    settings.mainHex = Presets.gradient.bars
-                    settings.peakHex = Presets.gradient.peaks
-                    settings.floorHex = Presets.gradient.floor
-                    settings.gradientMode = true
-                    // Round-12 item 9: gradient preset carries an accent too —
-                    // same rule as the solid presets (accent + theme="custom").
-                    settings.accentHex = Presets.gradient.accent
-                    settings.theme = "custom"
-                    onSettingsChanged()
-                },
-                label = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Presets.gradient.run {
-                            // Round-15 item 1: same swatch rule as the solid
-                            // chips — every color the tap applies must be
-                            // displayed. Niji's accent currently equals peaks
-                            // (3 dots); the rule stays true if the palette moves.
-                            // NB: qualified for the same ThemesTab `accent`
-                            // shadowing reason as the solid chips above.
-                            val swatch = if (listOf(bars, peaks, floor).none { it.equals(Presets.gradient.accent, true) })
-                                listOf(bars, peaks, floor, Presets.gradient.accent)
-                            else listOf(bars, peaks, floor)
-                            swatch.forEach { hex ->
+            // Round-16 issue 3.e: saved presets ride ALONGSIDE the built-ins in
+            // this row. The chip swatch shows the three colors the tap applies
+            // (accent + spectrum + peak); tapping applies the FULL combination
+            // (Settings.applyPack: accent + theme="custom" + main + peak + the
+            // physics fields, unchanged semantics). The trailing ✕ deletes with
+            // the confirm dialog below. The 虹 Niji gradient chip is GONE (the
+            // spectrum row is EXACTLY the 16 tabulated palettes + packs);
+            // Presets.gradient stays for the legacy gradientMode render path.
+            packs.forEach { pack ->
+                FilterChip(
+                    selected = false,
+                    onClick = {
+                        settings.applyPack(pack)
+                        onSettingsChanged()
+                    },
+                    label = {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            listOf(pack.accentHex, pack.mainHex, pack.peakHex).forEach { hex ->
                                 Box(
                                     modifier = Modifier
                                         .size(10.dp)
@@ -1280,112 +1286,57 @@ internal fun ThemesTab(
                                 )
                                 Spacer(Modifier.width(3.dp))
                             }
+                            Spacer(Modifier.width(6.dp))
+                            Text(pack.name, style = MaterialTheme.typography.labelMedium)
                         }
-                        Spacer(Modifier.width(6.dp))
-                        Text(Presets.gradient.label, style = MaterialTheme.typography.labelMedium)
-                    }
-                },
-                leadingIcon = null,
-                colors = FilterChipDefaults.filterChipColors(
-                    containerColor = DialogBackground,
-                    labelColor = TextMuted,
-                    selectedContainerColor = accent.copy(alpha = 0.2f),
-                    selectedLabelColor = TextPrimary,
-                ),
-                border = null,
-            )
-        }
-
-        // ── Color editors ──
-        SectionHeader("Colors")
-        HexEditorRow(
-            label = "Accent",
-            committed = settings.accentColor,
-            // Round-14 issue 1: seed the field from the RESOLVED accent — the
-            // effective value the swatch (committed) and the whole UI render —
-            // not the raw pref. With diverged legacy prefs (theme=preset plus a
-            // stale accentHex) the raw seed showed a hex that contradicted the
-            // swatch, and a blur-commit of it would re-derive `theme` from the
-            // stale value. resolvedAccentHex keeps field ≡ swatch ≡ effective.
-            initialHex = settings.resolvedAccentHex,
-            accent = accent,
-            onCommit = { raw ->
-                val norm = normalizedHex(raw)
-                settings.accentHex = norm
-                // Round-2 issue 5: pick the matching preset when the typed hex is
-                // one of theirs, instead of forcing "custom" — keeps chip, field
-                // and swatch in agreement (and makes focus-loss commits from a
-                // preset tap idempotent).
-                settings.theme = Presets.list.firstOrNull { it.accent.equals(norm, true) }?.id ?: "custom"
-                onSettingsChanged()
-            },
-        )
-        HexEditorRow(
-            label = "Bars",
-            committed = settings.mainColor,
-            initialHex = settings.mainHex,
-            accent = accent,
-            onCommit = { raw ->
-                val norm = normalizedHex(raw)
-                // R3: clear gradientMode ONLY when a TYPED hex actually differs from
-                // the committed value — a focus-loss commit of an unchanged field
-                // (e.g. sheet close after tapping 虹 Niji) must NOT kill the gradient.
-                if (!norm.equals(settings.mainHex, true)) settings.gradientMode = false
-                settings.mainHex = norm
-                onSettingsChanged()
-            },
-        )
-        HexEditorRow(
-            label = "Peak",
-            committed = settings.peakColor,
-            initialHex = settings.peakHex,
-            accent = accent,
-            onCommit = { raw ->
-                val norm = normalizedHex(raw)
-                // R3: clear gradientMode ONLY when a TYPED hex actually differs from
-                // the committed value — a focus-loss commit of an unchanged field
-                // (e.g. sheet close after tapping 虹 Niji) must NOT kill the gradient.
-                if (!norm.equals(settings.peakHex, true)) settings.gradientMode = false
-                settings.peakHex = norm
-                onSettingsChanged()
-            },
-        )
-        // A3 (item 16): the Floor editor is GONE — the floor-tile row was
-        // deleted from the spectrum, so a floor color would have no visible
-        // effect. Spectrum presets still write floorHex (harmless legacy data);
-        // the Bars + Peak editors remain.
-
-
-        // ── Color packs ──
-        SectionHeader("Color packs")
-        TextButton(onClick = { packName = ""; showSavePack = true }) {
-            Text("Save current…", color = accent)
-        }
-        if (packs.isEmpty()) {
-            Text(
-                "No saved packs",
-                style = MaterialTheme.typography.labelSmall,
-                color = TextFaint,
-                modifier = Modifier.padding(bottom = 4.dp),
-            )
-        } else {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                packs.forEach { pack ->
-                    PackRow(
-                        pack = pack,
-                        onApply = {
-                            settings.applyPack(pack)
-                            onSettingsChanged()
-                        },
-                        onDelete = { pendingPackDelete = pack },
-                    )
-                }
+                    },
+                    leadingIcon = null,
+                    trailingIcon = {
+                        // Same 14dp reserved-slot width as the built-in chips'
+                        // check slot, so pack chips never resize the row.
+                        Box(
+                            modifier = Modifier
+                                .size(14.dp)
+                                .clip(CircleShape)
+                                .clickable { pendingPackDelete = pack },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                Icons.Rounded.Close,
+                                contentDescription = "Delete preset ${pack.name}",
+                                tint = TextMuted,
+                                modifier = Modifier.size(12.dp),
+                            )
+                        }
+                    },
+                    colors = FilterChipDefaults.filterChipColors(
+                        containerColor = DialogBackground,
+                        labelColor = TextMuted,
+                        selectedContainerColor = accent.copy(alpha = 0.2f),
+                        selectedLabelColor = TextPrimary,
+                    ),
+                    border = null,
+                )
             }
         }
 
-        // Round-9 item 6: the Physics section (Hold / Fall sliders) is GONE —
-        // the spectrum physics are FIXED now (FIXED_HANG_MS / FIXED_ACCEL in
-        // MainActivity); the settings fields remain only for pack round-trips.
+        // ── Custom color ── (issue 3.d: ONE row, three dots, Accent /
+        // Spectrum / Peak, each filled with the CURRENT color. No hex text
+        // anywhere (issue 3.d); tapping a dot opens the wheel for that role
+        // and the picked color applies live to it.)
+        SettingsSectionHeader("Custom color")
+        Row(horizontalArrangement = Arrangement.spacedBy(26.dp)) {
+            ColorDotRow("Accent", settings.accentColor) { wheelRole = "accent" }
+            ColorDotRow("Spectrum", settings.mainColor) { wheelRole = "spectrum" }
+            ColorDotRow("Peak", settings.peakColor) { wheelRole = "peak" }
+        }
+        // Issue 3.e: store the CURRENT three-color combination as a new preset;
+        // it appears in the Spectrum preset row above (chip swatch = the three
+        // colors). The old "Color packs" section + PackRow are gone, packs
+        // now live in that row; the save/delete dialogs are unchanged.
+        TextButton(onClick = { packName = ""; showSavePack = true }) {
+            Text("Save as preset", color = accent)
+        }
     }
 
     if (showSavePack) {
@@ -1394,7 +1345,7 @@ internal fun ThemesTab(
             containerColor = DialogBackground,
             titleContentColor = TextPrimary,
             textContentColor = TextMuted,
-            title = { Text("Save color pack", style = MaterialTheme.typography.titleMedium) },
+            title = { Text("Save preset", style = MaterialTheme.typography.titleMedium) },
             text = {
                 OutlinedTextField(
                     value = packName,
@@ -1429,8 +1380,8 @@ internal fun ThemesTab(
             containerColor = DialogBackground,
             titleContentColor = TextPrimary,
             textContentColor = TextMuted,
-            title = { Text("Delete color pack", style = MaterialTheme.typography.titleMedium) },
-            text = { Text("Delete pack '${pack.name}'? Your current colors stay as they are.") },
+            title = { Text("Delete preset", style = MaterialTheme.typography.titleMedium) },
+            text = { Text("Delete preset '${pack.name}'? Your current colors stay as they are.") },
             confirmButton = {
                 TextButton(onClick = {
                     settings.deletePack(pack.id)
@@ -1445,44 +1396,69 @@ internal fun ThemesTab(
             },
         )
     }
-}
 
-@Composable
-private fun PackRow(pack: ColorPack, onApply: () -> Unit, onDelete: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = MinRowHeight)
-            .background(Color.Transparent, RowShape) // C6: plain row over the sheet bg
-            .clickable(onClick = onApply)
-            .padding(start = 12.dp, end = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
-            modifier = Modifier
-                .size(20.dp)
-                .background(hexToColor(pack.accentHex), CircleShape),
-        )
-        Spacer(Modifier.width(12.dp))
-        Text(
-            text = pack.name,
-            modifier = Modifier.weight(1f),
-            style = MaterialTheme.typography.bodyMedium,
-            color = TextPrimary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        IconButton(onClick = onDelete) {
-            Icon(Icons.Rounded.Delete, contentDescription = "Delete pack", tint = TextMuted)
+    // Round-16 issue 3.d: the color wheel for the tapped role. `initial` seeds
+    // the wheel ONCE per open (ColorWheelDialog remembers it); `apply` writes
+    // the normalized hex to the SAME prefs keys the old hex editors wrote, so
+    // every downstream consumer is unchanged, and fires live on every wheel
+    // change. The role semantics are the ones the editors had:
+    //  - accent: Round-2 issue 5, picking an exact preset accent re-selects
+    //    that chip instead of forcing "custom".
+    //  - spectrum/peak: R3, gradientMode clears ONLY when the color actually
+    //    changes (an unchanged commit must not kill the legacy gradient).
+    wheelRole?.let { role ->
+        val wheelTitle: String
+        val seed: Color
+        val apply: (Color) -> Unit
+        when (role) {
+            "accent" -> {
+                wheelTitle = "Accent color"
+                seed = settings.accentColor
+                apply = { c ->
+                    val norm = normalizedHex(c.toHex())
+                    settings.accentHex = norm
+                    settings.theme = Presets.list.firstOrNull { it.accent.equals(norm, true) }?.id ?: "custom"
+                    onSettingsChanged()
+                }
+            }
+            "spectrum" -> {
+                wheelTitle = "Spectrum"
+                seed = settings.mainColor
+                apply = { c ->
+                    val norm = normalizedHex(c.toHex())
+                    if (!norm.equals(settings.mainHex, true)) settings.gradientMode = false
+                    settings.mainHex = norm
+                    onSettingsChanged()
+                }
+            }
+            else -> {
+                wheelTitle = "Peak"
+                seed = settings.peakColor
+                apply = { c ->
+                    val norm = normalizedHex(c.toHex())
+                    if (!norm.equals(settings.peakHex, true)) settings.gradientMode = false
+                    settings.peakHex = norm
+                    onSettingsChanged()
+                }
+            }
         }
+        ColorWheelDialog(
+            title = wheelTitle,
+            initial = seed,
+            onColor = apply,
+            onDismiss = { wheelRole = null },
+        )
     }
 }
+
+// Round-16 issue 3.e: PackRow is GONE, saved presets now render as chips in
+// the Spectrum preset row (ThemesTab), with the same apply/delete semantics.
 
 // ── Shared row/section helpers ─────────────────────────────────────────────────
 
 @Composable
 private fun SectionHeader(text: String) {
-    // C6: macOS section-header style — 11sp Bold, tracking 1.2 (≈0.12em at this
+    // C6: macOS section-header style, 11sp Bold, tracking 1.2 (≈0.12em at this
     // size), faint #5A6478, uppercase (REPORT §2.3/§4).
     Text(
         text = text.uppercase(),
@@ -1494,7 +1470,24 @@ private fun SectionHeader(text: String) {
     )
 }
 
-/** C6: macOS 'music.note.list' (Sidebar.swift:11) — three list lines + an
+/** Round-16 issue 3: Settings section header, the owner's exact strings
+ *  ("Sleep timer", "Themes", "Accent color", "Spectrum preset", "Custom
+ *  color") render VERBATIM in title case, same macOS header styling as
+ *  SectionHeader minus the uppercase transform. Internal so OptionsSheet's
+ *  Settings sections share the exact same look. */
+@Composable
+internal fun SettingsSectionHeader(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelSmall,
+        fontWeight = FontWeight.Bold,
+        color = TextFaint,
+        letterSpacing = 0.12.em,
+        modifier = Modifier.padding(top = 6.dp),
+    )
+}
+
+/** C6: macOS 'music.note.list' (Sidebar.swift:11), three list lines + an
  *  eighth note, 2dp stroke, round caps, drawn in a 24dp box. */
 @Composable
 private fun QueueListGlyph(tint: Color) {
@@ -1510,7 +1503,7 @@ private fun QueueListGlyph(tint: Color) {
     }
 }
 
-/** C6: macOS 'text.line.3.text' (Sidebar.swift:25) — three lines of length
+/** C6: macOS 'text.line.3.text' (Sidebar.swift:25), three lines of length
  *  18/14/10dp + a small filled play triangle at the right. */
 @Composable
 private fun PlaylistLinesGlyph(tint: Color) {
@@ -1527,84 +1520,32 @@ private fun PlaylistLinesGlyph(tint: Color) {
     }
 }
 
-/**
- * One hex editor row: a swatch of the CURRENT committed color plus a text field.
- *
- * Round-2 issue 4: commits ONLY when unambiguous — a full 6-digit hex while
- * typing, or on IME-done / focus loss (the latter also accepts the 3-digit
- * shorthand). After a commit the field is rewritten to the normalized 6-digit
- * form so field, swatch and setting never diverge. Invalid input reverts the
- * field to the committed color — no write, no crash (desktop W4-5 semantics).
- */
+// Round-16 issue 3.d: HexEditorRow (the hex-code text field + the round-14
+// dirty-flag commit logic) is DELETED, the task removes ALL hex-code text
+// fields/editors from the UI. The color-wheel dialog (ColorWheel.kt) replaces
+// it and writes the same normalized hexes to the same prefs keys.
+
+/** Round-16 issue 3.d: one custom-color role, a circle swatch filled with
+ *  the CURRENT color, its label underneath, NO hex text anywhere (issue 3.d).
+ *  The whole column is the tap target; tapping opens the wheel for that role. */
 @Composable
-private fun HexEditorRow(
-    label: String,
-    committed: Color,
-    initialHex: String,
-    accent: Color,
-    onCommit: (String) -> Unit,
-) {
-    // Keyed on initialHex so external changes (color pack, theme preset) refresh
-    // the field text along with the swatch.
-    var text by remember(initialHex) { mutableStateOf(initialHex) }
-    // Round-14 issue 1: track whether the USER edited the field. commitNow()
-    // only calls onCommit when the text was actually edited — a focus-loss /
-    // IME-done commit of an UNTOUCHED field is a no-op. This closes the stale-
-    // seed race: a spectrum/theme tap writes accentHex + theme, and if the field
-    // blurs in the same frame (before recomposition re-keys `text`), the old
-    // commit wrote the stale seed back over the fresh accent AND re-derived
-    // `theme` from it — undoing the tap (the round-14 "Goa doesn't change the
-    // UI accent" report). Spurious unfocus events on mount are a demonstrated
-    // hazard in this codebase (fix9, search field). Both states re-key with
-    // initialHex, so an external write always resets the flag too.
-    var edited by remember(initialHex) { mutableStateOf(false) }
-
-    fun commitNow() {
-        val raw = text.trim()
-        if (isHexColor(raw)) {
-            val norm = normalizedHex(raw)
-            text = norm            // rewrite field to the normalized 6-digit form
-            if (edited) onCommit(raw)
-            edited = false
-        } else if (text != committed.toHex()) {
-            text = committed.toHex() // revert — field never diverges from swatch
-            edited = false
-        }
-    }
-
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
+private fun ColorDotRow(label: String, color: Color, onTap: () -> Unit) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier.clickable(onClick = onTap),
     ) {
         Box(
             modifier = Modifier
-                .size(24.dp)
-                .background(committed, CircleShape),
+                .size(40.dp)
+                .background(color, CircleShape)
+                .border(1.dp, DividerColor, CircleShape),
         )
-        Spacer(Modifier.width(12.dp))
-        OutlinedTextField(
-            value = text,
-            onValueChange = { raw ->
-                text = raw
-                edited = true       // Round-14 issue 1: the user touched the field
-                // Auto-commit only on a COMPLETE 6-digit hex; shorter input
-                // (e.g. '#123' mid-typing of '#123456') waits for Done/focus-loss.
-                val bare = raw.trim().removePrefix("#")
-                if (bare.length == 6 && isHexColor(raw)) commitNow()
-            },
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-            keyboardActions = KeyboardActions(onDone = { commitNow() }),
-            modifier = Modifier
-                .weight(1f)
-                .onFocusEvent { if (!it.isFocused) commitNow() },
-            label = { Text(label) },
-            singleLine = true,
-            colors = hexFieldColors(accent),
-        )
+        Spacer(Modifier.height(6.dp))
+        Text(label, color = TextMuted, style = MaterialTheme.typography.labelSmall)
     }
 }
 
-// Round-9 item 6 removed PhysicsSliderRow — the spectrum physics are fixed
+// Round-9 item 6 removed PhysicsSliderRow, the spectrum physics are fixed
 // (FIXED_HANG_MS / FIXED_ACCEL in MainActivity); no slider UI remains.
 
 @Composable

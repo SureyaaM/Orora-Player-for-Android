@@ -8,7 +8,7 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
 class DecodedAudio(val channels: Int, val sampleRate: Int, samples: FloatArray) {
-    /** Interleaved f32 PCM — channel c at position i*channels+c. */
+    /** Interleaved f32 PCM, channel c at position i*channels+c. */
     val samples: FloatArray = samples
     val totalFrames: Int get() = samples.size / maxOf(1, channels)
     val durationSecs: Double get() = totalFrames.toDouble() / maxOf(1, sampleRate)
@@ -33,11 +33,11 @@ class DecodedAudio(val channels: Int, val sampleRate: Int, samples: FloatArray) 
 
 /** Streams-decode an mp3 to interleaved Float PCM via MediaExtractor + MediaCodec.
  *  MediaExtractor feeds the codec one compressed sample (frame) at a time with proper
- *  presentation timestamps — the robust, standard pattern. The emulator registers the
+ *  presentation timestamps, the robust, standard pattern. The emulator registers the
  *  mp3 decoder under `audio/mpeg`, not `audio/mp3`, so we read the real MIME from the
  *  extractor.
  *
- *  Memory: samples accumulate into a raw FloatArray (NOT a boxed ArrayList<Float> — that
+ *  Memory: samples accumulate into a raw FloatArray (NOT a boxed ArrayList<Float>, that
  *  costs ~20 bytes/sample and OOMs on multi-minute songs). The buffer is pre-sized from
  *  the track duration when the extractor reports it, and grows by 1.5x as a safety. */
 fun decodeMp3(file: File): DecodedAudio {

@@ -19,21 +19,21 @@ import kotlin.concurrent.thread
 import kotlin.math.max
 import kotlin.math.min
 
-// Round-12 item 8 (CONTRACT 2 — the UI codes against this EXACTLY):
+// Round-12 item 8 (CONTRACT 2, the UI codes against this EXACTLY):
 // startStream's error contract. `null` = success; otherwise a StreamError whose
 // `kind` classifies the failure so the UI can show a human-friendly message
 // instead of the raw framework exception text ("Extractor failed: Failed to
 // instantiate extractor." / "Folder access revoked" surfaced verbatim before).
-//   UNPLAYABLE — file undecodable: corrupt / zero-byte / unsupported container,
+//   UNPLAYABLE, file undecodable: corrupt / zero-byte / unsupported container,
 //                extractor/codec instantiation failures, "No audio track".
-//   PERMISSION — SAF folder grant died (SecurityException or a permission-
+//   PERMISSION, SAF folder grant died (SecurityException or a permission-
 //                denied style failure); the user must re-add the folder.
-//   UNKNOWN    — anything else; `message` carries the exception text.
+//   UNKNOWN  , anything else; `message` carries the exception text.
 enum class LoadErrorKind { UNPLAYABLE, PERMISSION, UNKNOWN }
 data class StreamError(val kind: LoadErrorKind, val message: String)
 
 /**
- * v4 audio graph — STREAMING playback engine (round-9 issue 2).
+ * v4 audio graph, STREAMING playback engine (round-9 issue 2).
  *
  * v3 decoded the ENTIRE file into a FloatArray + PCM16 ShortArray before the
  * first sample could sound: 3–5 s of dead air after every tap (and a second
@@ -43,11 +43,11 @@ data class StreamError(val kind: LoadErrorKind, val message: String)
  *     → AudioTrack writer thread behind a 0.25 s prefill gate
  *
  * Tap → first sample is now extractor setup (~30 ms) + codec start + prefill
- * (~250 ms) — no whole-file decode, no temp file, no preload cache to miss,
+ * (~250 ms), no whole-file decode, no temp file, no preload cache to miss,
  * and bounded memory (~0.5 MB of rings) instead of hundreds of MB per track.
  *
  * Position: monotonic clock (SystemClock.elapsedRealtime) + anchor, exactly
- * as v3 — pause holds the listening position (round-1 regression).
+ * as v3, pause holds the listening position (round-1 regression).
  * Audio focus: AUDIOFOCUS_GAIN while playing; transient loss pauses + ducking.
  *
  * The spectrum visualizer reads a MonoTap: a 2 s circular mono downmix fed by
@@ -72,7 +72,7 @@ class AudioGraph(private val context: Context) {
         /** Writer chunk in FRAMES: small enough that pause/seek take effect
          *  within ~50 ms, big enough to keep write() overhead negligible. */
         const val CHUNK_FRAMES = 2048
-        /** Prefill before AudioTrack opens: 0.25 s of PCM — the first write
+        /** Prefill before AudioTrack opens: 0.25 s of PCM, the first write
          *  never underruns, and tap→sound stays under ~300 ms. */
         const val PREFILL_SECS = 0.25
     }
@@ -100,7 +100,7 @@ class AudioGraph(private val context: Context) {
     )
 
     @Volatile private var info: TrackInfo? = null
-    /** URI of the loaded track — playTrack uses this for idempotent re-taps. */
+    /** URI of the loaded track, playTrack uses this for idempotent re-taps. */
     @Volatile var currentTrackUri: Uri? = null
         private set
 
@@ -116,7 +116,7 @@ class AudioGraph(private val context: Context) {
     @Volatile private var streamDecoded: StreamDecoded? = null
     private var streamTrack: AudioTrack? = null
 
-    /** Frames decoded so far this engine — exact natural-end detection even
+    /** Frames decoded so far this engine, exact natural-end detection even
      *  when the container reports no duration. */
     private val decodedFrames = AtomicLong(0)
 
@@ -147,7 +147,7 @@ class AudioGraph(private val context: Context) {
                 if (pausedForFocus) {
                     pausedForFocus = false
                     resume()
-                    // Round-3 issue 3: audio is playing again — tell the UI so
+                    // Round-3 issue 3: audio is playing again, tell the UI so
                     // the turntable/times/Play button don't stay frozen.
                     onFocusResumed?.invoke()
                 }
@@ -179,12 +179,12 @@ class AudioGraph(private val context: Context) {
 
     /** Set up the extractor and start the streaming pipeline from [fromFrames].
      *  MUST be called on an IO thread (extractor setup is the only slow step,
-     *  ~30 ms). Returns null on success, or a StreamError (Round-12 item 8 —
+     *  ~30 ms). Returns null on success, or a StreamError (Round-12 item 8,
      *  CONTRACT 2: kind-classified UNPLAYABLE / PERMISSION / UNKNOWN with a
      *  human-friendly message, never the raw framework exception text). */
     fun startStream(uri: Uri, fromFrames: Long = 0): StreamError? {
         val t0 = SystemClock.elapsedRealtime()
-        // Round-12 item 8: zero-byte pre-check — fail fast with a friendly
+        // Round-12 item 8: zero-byte pre-check, fail fast with a friendly
         // UNPLAYABLE instead of letting the extractor throw on an empty file
         // (the 'key_sound.mp3 shows 0:00' class of library damage). A throwing
         // open here is NOT fatal: the data-source attempts below classify it.
@@ -194,7 +194,7 @@ class AudioGraph(private val context: Context) {
         if (preSize == 0L) {
             return StreamError(LoadErrorKind.UNPLAYABLE, "unsupported or corrupt file (empty)")
         }
-        // 1) Extractor setup on the CALLING thread — the decode thread inherits
+        // 1) Extractor setup on the CALLING thread, the decode thread inherits
         //    the configured extractor (single owner at a time).
         // Round-12 item 8 FALLBACK CHAIN: try the (context, uri) variant first;
         // on exception release it and retry via the FileDescriptor variant (the
@@ -259,7 +259,7 @@ class AudioGraph(private val context: Context) {
             decodedFrames.set(0)
             ring = PcmRing(max(64 * 1024, (trackInfo.sampleRate * trackInfo.channels * 2 * 1.5).toInt()))
             // Round-10 issue 5: anchor the tap to the ABSOLUTE frame the first
-            // pushed sample represents (fromFrames — the decode loop discards
+            // pushed sample represents (fromFrames, the decode loop discards
             // everything before it). Without this the spectrum's absolute-frame
             // reads land past totalWritten after any seek and the bars die.
             tap = MonoTap(trackInfo.sampleRate * 2, fromFrames.coerceAtLeast(0))
@@ -278,7 +278,7 @@ class AudioGraph(private val context: Context) {
             }
         }
         requestFocus()
-        isPlaying = true   // writer threads are up — the UI must show playing
+        isPlaying = true   // writer threads are up, the UI must show playing
         if (BuildConfig.DEBUG) Log.d("OroraLatency", "startStream setup=${SystemClock.elapsedRealtime() - t0}ms uri=$uri")
         return null
     }
@@ -288,16 +288,16 @@ class AudioGraph(private val context: Context) {
      *  style message (dead grants often throw FileNotFoundException with
      *  "Permission Denial: ..." text); corrupt/unsupported media surfaces as
      *  extractor/codec instantiation failures (IllegalState/IllegalArgument,
-     *  'Failed to instantiate extractor' — framework-originated, nothing in
+     *  'Failed to instantiate extractor', framework-originated, nothing in
      *  this repo produces that string). Everything else is UNKNOWN with the
      *  raw text so no diagnostic is ever lost. */
     private fun classifyLoadError(e: Exception): StreamError {
         if (e is SecurityException) {
-            return StreamError(LoadErrorKind.PERMISSION, "folder access revoked — re-add the music folder")
+            return StreamError(LoadErrorKind.PERMISSION, "folder access revoked, re-add the music folder")
         }
         val msg = (e.message ?: "").lowercase()
         if (msg.contains("permission") || msg.contains("denied") || msg.contains("revoked")) {
-            return StreamError(LoadErrorKind.PERMISSION, "folder access revoked — re-add the music folder")
+            return StreamError(LoadErrorKind.PERMISSION, "folder access revoked, re-add the music folder")
         }
         if (e is IllegalStateException || e is IllegalArgumentException ||
             msg.contains("extractor") || msg.contains("codec") ||
@@ -425,7 +425,7 @@ class AudioGraph(private val context: Context) {
         val track: AudioTrack
         val existing = streamTrack
         if (existing != null) {
-            // RESUME path: the paused track is still alive — restart feeding.
+            // RESUME path: the paused track is still alive, restart feeding.
             track = existing
             try { track.play() } catch (_: Exception) {}
             if (ducked) { try { track.setVolume(DUCK_VOLUME) } catch (_: Exception) {} }
@@ -477,11 +477,11 @@ class AudioGraph(private val context: Context) {
 
         var writtenFrames = 0L
         var eof = false
-        // Resume path: playbackHeadPosition is cumulative since track creation —
+        // Resume path: playbackHeadPosition is cumulative since track creation,
         // capture the base so the drain check below compares only THIS session's
         // frames (otherwise it reads "drained" instantly on resume). Explicit
         // Long: getPlaybackHeadPosition() is an int on the platform side and the
-        // catch branch is 0L — without the annotation the LUB is Any.
+        // catch branch is 0L, without the annotation the LUB is Any.
         val headBase: Long = try { track.playbackHeadPosition.toLong() } catch (_: Exception) { 0L }
         while (writerRunning && writerGen == gen && !r.closed) {
             if (!eof) {
@@ -501,7 +501,7 @@ class AudioGraph(private val context: Context) {
         // pause/stop bumps writerGen or clears writerRunning, which kills the
         // loop above and skips this branch). Wait for the buffer to drain,
         // then report the end on the main thread. Duration-less containers
-        // (totalFrames = -1) fall back to the decoded-frame count — EOF means
+        // (totalFrames = -1) fall back to the decoded-frame count, EOF means
         // the decode thread finished, so that count is final.
         if (eof && writerRunning && writerGen == gen && !r.closed) {
             val total = if (inf.totalFrames > 0) inf.totalFrames else decodedFrames.get()
@@ -518,25 +518,25 @@ class AudioGraph(private val context: Context) {
                     mainHandler.post {
                         if (engineGen == engineAtStart) {
                             // Round-15 W4 fix: the GRAPH side of the sleep-timer
-                            // gate — the SAME atomic SleepTimer.consumeEndOfTrack
+                            // gate, the SAME atomic SleepTimer.consumeEndOfTrack
                             // MainActivity.handleTrackEnd consults. Both run on
                             // the main thread (this is a mainHandler post; the
                             // backstop funnel is a main-dispatcher coroutine),
-                            // so the two paths serialize — whoever consumes
+                            // so the two paths serialize, whoever consumes
                             // first wins and the other sees false and proceeds
                             // with normal behavior. Consumed → PAUSE IN PLACE:
                             // finishTrack() parks the graph paused-at-zero
                             // (Play replays THIS track), focus is released, and
                             // onFocusPaused resyncs the UI + the media record
                             // to paused. onFinished is deliberately NOT
-                            // invoked — no auto-advance, the service stays
+                            // invoked, no auto-advance, the service stays
                             // foreground and the notification is never killed.
                             // NOT consumed → the original onFinished →
                             // handleTrackEnd path (byte-identical). The old
                             // drain-window position hold is REMOVED: with both
                             // funnels gated the backstop can no longer advance
                             // past an armed timer, so holding the position is
-                            // redundant — and it never armed at all for
+                            // redundant, and it never armed at all for
                             // containers whose reported totalFrames over-count
                             // the decoded frames (the W4 race). The engineGen
                             // guard above still cancels the post after a
@@ -583,7 +583,7 @@ class AudioGraph(private val context: Context) {
         if (isPlaying) return
         requestFocus()
         val err = startStream(inf.uri, anchorFrames)
-        // Round-12 item 8: StreamError — log the classified message, not the
+        // Round-12 item 8: StreamError, log the classified message, not the
         // data class toString.
         if (err != null && BuildConfig.DEBUG) Log.w("Orora", "play failed: ${err.kind}: ${err.message}")
     }
@@ -613,7 +613,7 @@ class AudioGraph(private val context: Context) {
         writerGen++
         val tr = streamTrack
         if (tr != null) { try { tr.pause() } catch (_: Exception) {} }
-        // Decode thread keeps running (fills the ring, then blocks when full) —
+        // Decode thread keeps running (fills the ring, then blocks when full),
         // resume continues from the ring without re-decoding.
     }
 
@@ -626,7 +626,7 @@ class AudioGraph(private val context: Context) {
         val r = ring
         if (r == null || r.closed || (r.eos && r.availableBytes() == 0)) {
             // Dead ring: rebuild the pipeline from the ANCHOR (a paused seek
-            // moves the anchor without starting a stream — round-9).
+            // moves the anchor without starting a stream, round-9).
             startStream(inf.uri, anchorFrames)
             return
         }
@@ -657,7 +657,7 @@ class AudioGraph(private val context: Context) {
     }
 
     /** Called when the track plays to its natural end (UI wall-clock poll
-     *  detects it). Resets to a stopped state — info is KEPT so pressing Play
+     *  detects it). Resets to a stopped state, info is KEPT so pressing Play
      *  replays from the start. */
     fun finishTrack() {
         pauseInternal()
@@ -666,7 +666,7 @@ class AudioGraph(private val context: Context) {
 
     /** Seek: move the anchor. While playing, restart the pipeline from the new
      *  offset (re-extract + skip to the sync point). While paused, only move
-     *  the anchor and KILL the stale ring — resume() rebuilds the pipeline from
+     *  the anchor and KILL the stale ring, resume() rebuilds the pipeline from
      *  the anchor, so no stale PCM from the old position can leak through. */
     fun seekTo(secs: Double) {
         val inf = info ?: return
@@ -677,7 +677,7 @@ class AudioGraph(private val context: Context) {
         if (isPlaying) {
             val err = startStream(inf.uri, target)
             if (err != null) {
-                // Round-12 item 8: StreamError — log the classified message.
+                // Round-12 item 8: StreamError, log the classified message.
                 if (BuildConfig.DEBUG) Log.w("Orora", "seek failed: ${err.kind}: ${err.message}")
                 anchorFrames = target
             } else {
@@ -723,7 +723,7 @@ class AudioGraph(private val context: Context) {
  *  thread blocks when empty (200 ms poll so generation/stop checks stay
  *  responsive). close() unblocks everything.
  *  NOTE: Kotlin does not expose java.lang.Object's wait/notifyAll on `this`
- *  of a Kotlin class — all monitoring rides an explicit `lock = Object()`
+ *  of a Kotlin class, all monitoring rides an explicit `lock = Object()`
  *  receiver, the standard Kotlin idiom for producer/consumer rings. */
 private class PcmRing(private val capacityBytes: Int) {
     private val lock = Object()
@@ -788,7 +788,7 @@ private class PcmRing(private val capacityBytes: Int) {
     fun close() = synchronized(lock) { closed = true; lock.notifyAll(); Unit }
 }
 
-/** 2 s circular MONO downmix of the decode stream — the spectrum's data
+/** 2 s circular MONO downmix of the decode stream, the spectrum's data
  *  source. Older frames fall off the back; reads outside the window return 0.
  *  INTERNAL: StreamDecoded (public surface) exposes it via its tap.
  *
@@ -830,7 +830,7 @@ internal class MonoTap(private val capacityFrames: Int, val originFrames: Long =
         for (i in 0 until count) {
             // Round-10 issue 5: frameStart is an ABSOLUTE track frame (the
             // spectrum derives it from currentTimeSecs, which includes the
-            // seek anchor). Map to tap-relative before windowing — without
+            // seek anchor). Map to tap-relative before windowing, without
             // this, every read after a seek landed past totalWritten.
             val fi = frameStart + i - originFrames
             out[i] = if (fi < 0 || fi < oldest || fi >= totalWritten) 0f

@@ -44,7 +44,7 @@ import kotlin.math.sin
 import kotlin.random.Random
 
 // ── Round-10 issue 10: macOS record-swap choreography (TransportStrip.swift
-// TurntableState 177-251). Exact timeline ported 1:1 — the needle lifts to
+// TurntableState 177-251). Exact timeline ported 1:1, the needle lifts to
 // 0.55, returns to parked, the OLD record slides out left in two eased steps
 // (-0.55 → -1), jumps unseen to +1 (the NEW record, off-deck right) and
 // slides in (1 → 0.45 → 0), then the needle settles 0.45 → 0. The platter
@@ -53,7 +53,7 @@ import kotlin.random.Random
 // cancels mid-flight and never shows two records. settle() = first-ever play
 // of a session (needle 1 → 0, easeInOut 0.25 s). rest() = stop/idle (needle
 // → 1 easeOut 0.3 s, slide = 0, rotation = 0). Spin stays the Android
-// envelope (72°/s CCW full speed) — the macOS 200°/s constant rate is NOT
+// envelope (72°/s CCW full speed), the macOS 200°/s constant rate is NOT
 // ported; only the swap choreography is, per the brief.
 private val SwapEaseOut = CubicBezierEasing(0f, 0f, 0.58f, 1f)     // SwiftUI .easeOut
 private val SwapEaseInOut = CubicBezierEasing(0.42f, 0f, 0.58f, 1f) // SwiftUI .easeInOut
@@ -67,11 +67,11 @@ private class SwapSeq {
 }
 
 // ── Round-5 change 2: wood-grain plinth ──────────────────────────────────────
-// Warm brown base with deterministic pseudo-random grain streaks — subtle and
+// Warm brown base with deterministic pseudo-random grain streaks, subtle and
 // premium, NOT cartoonish. All geometry is precomputed ONCE per canvas size
 // (fixed seed → identical grain across recompositions and orientations), so
 // the per-frame cost is a handful of drawPath calls over cached Paths.
-// Round-7: the full-bleed WIDE-panel variant is gone — R1 makes the turntable
+// Round-7: the full-bleed WIDE-panel variant is gone, R1 makes the turntable
 // a small square album-art tile inside the seek-bar window, so only the square
 // deck plinth remains (textures/colors exactly as approved).
 private val WoodBase = Color(0xFF5C4030)
@@ -79,10 +79,10 @@ private val GrainDark = Color(0xFF38261A).copy(alpha = 0.55f)
 private val GrainLight = Color(0xFF8A6A4E).copy(alpha = 0.30f)
 private val BevelDark = Color(0xFF241710).copy(alpha = 0.9f)
 private val BevelLight = Color(0xFF9A7A5C).copy(alpha = 0.25f)
-// Round-12 item 6: the swap placeholder's cream platter face (#F2E8D5 — no
+// Round-12 item 6: the swap placeholder's cream platter face (#F2E8D5, no
 // existing cream constant in the deck palette, so the spec hex is literal).
 private val CreamPlatter = Color(0xFFF2E8D5)
-// Round-12 item 6: the placeholder's spindle dot — the deck's darkest tone.
+// Round-12 item 6: the placeholder's spindle dot, the deck's darkest tone.
 private val SpindleBlack = Color(0xFF1A1A1A)
 
 private class PlinthCache {
@@ -125,7 +125,7 @@ private fun buildPlinth(cache: PlinthCache, w: Float, h: Float, s: Float) {
         val steps = 6
         for (k in 1..steps) {
             val t = k.toFloat() / steps
-            // Streaks span topY..botY exactly — never past the plinth edge.
+            // Streaks span topY..botY exactly, never past the plinth edge.
             val y = topY + spanY * t
             val x = baseX + sin(phase + t * waves * PI.toFloat()) * amp * (0.5f + t)
             val midT = t - 0.5f / steps
@@ -137,11 +137,11 @@ private fun buildPlinth(cache: PlinthCache, w: Float, h: Float, s: Float) {
 }
 
 /**
- * Turntable — the transport identity of the Orora Player desktop app, ported to
+ * Turntable, the transport identity of the Orora Player desktop app, ported to
  * Android (handoff §3 W4-9 + Wave 5 needle rework).
  *
  * WHY a turntable and not a generic play glyph: the vinyl + tonearm is the
- * app's transport metaphor on desktop, and the Wave 5 lesson carries over —
+ * app's transport metaphor on desktop, and the Wave 5 lesson carries over,
  * the needle is a 0..1 position where 1 = PARKED, the arm tip resting fully
  * OFF the disc rim at idle. The old placeholder kept the tip "stuck on the
  * record" at rest, which read as a frozen player. Spin is COUNTER-CLOCKWISE
@@ -151,7 +151,7 @@ private fun buildPlinth(cache: PlinthCache, w: Float, h: Float, s: Float) {
  * (24, 26) with rim R = 17 (platter ~65% of the deck, centered slightly left
  * to leave room for the arm); tonearm pivot (48, 8), arm length 31.4,
  * θ = 157° − 70°·needle. needle=0 → tip at r ≈ 12 (mid-groove); needle=1 →
- * tip at r ≈ 25, clear of the rim. Only the disc rotates — the arm is static
+ * tip at r ≈ 25, clear of the rim. Only the disc rotates, the arm is static
  * except for the ±5° gyro nudge, which applies to the ARM ONLY so tilt never
  * masquerades as spin (the old placeholder's chief complaint).
  *
@@ -162,12 +162,12 @@ private fun buildPlinth(cache: PlinthCache, w: Float, h: Float, s: Float) {
  * FloatState overload below.
  *
  * Round-7 (R1): the turntable is now a SMALL SQUARE icon (album-art tile)
- * near the song name — the caller sizes it (~64-88dp) and clips its corners
+ * near the song name, the caller sizes it (~64-88dp) and clips its corners
  * to the seek-bar window's radius. The full-bleed wide-panel mode is gone.
  * The spin/needle envelope re-arms RELIABLY on every isPlaying transition
  * (LaunchedEffect key) AND every track change: the caller remounts the
  * composable with `key(trackName)`, which resets speed/needle and restarts
- * the dt loop — previously a track change that never flipped isPlaying (fast
+ * the dt loop, previously a track change that never flipped isPlaying (fast
  * load batched in one frame, or repeat-one) left the envelope frozen.
  */
 @Composable
@@ -177,7 +177,7 @@ fun Turntable(isPlaying: Boolean, accent: Color, gyroTilt: Float, modifier: Modi
     Turntable(isPlaying, accent, state, modifier)
 }
 
-/** State-based overload: `gyroTilt` is read in the draw scope only — sensor
+/** State-based overload: `gyroTilt` is read in the draw scope only, sensor
  *  updates invalidate this canvas, never the caller's composition. Takes the
  *  read-only FloatState interface so callers can hand over their
  *  MutableFloatState directly. */
@@ -188,11 +188,11 @@ fun Turntable(isPlaying: Boolean, accent: Color, gyroTilt: FloatState, modifier:
     var angle by remember { mutableFloatStateOf(0f) }
 
     // Spin-up/spin-down envelope (0..1) and needle position (1 = parked, 0 = mid-groove),
-    // eased by exponential decay in the same dt loop — the app only carries
+    // eased by exponential decay in the same dt loop, the app only carries
     // animation-core, and two damped values need no Transition machinery.
     // τ≈0.16 s → spin settles in ~0.5 s; τ≈0.22 s → needle drop/lift in ~0.7 s.
     // Round-15 item 3: seed the envelope from the CURRENT transport state.
-    // The landscape seek-bar window is an AnimatedVisibility — hiding it
+    // The landscape seek-bar window is an AnimatedVisibility, hiding it
     // removes this composable from composition, so re-showing it (tap or
     // swipe-up) mounts a FRESH Turntable. The old fixed seeds (speed 0,
     // needle parked at 1) made every re-mount replay the spin-up plus the
@@ -205,7 +205,7 @@ fun Turntable(isPlaying: Boolean, accent: Color, gyroTilt: FloatState, modifier:
     var needle by remember { mutableFloatStateOf(if (isPlaying) 0f else 1f) }
     // Round-10 item 10: macOS record-swap choreography (TransportStrip.swift
     // TurntableState.swap(), 177-251). The OLD round-7 swap only lifted the
-    // needle for 120ms — "the record is not being changed". Now the record
+    // needle for 120ms, "the record is not being changed". Now the record
     // itself leaves the deck and a new one slides in under a lifted needle
     // while the music keeps playing. `slide` is deck-widths of horizontal
     // offset (-1 = fully out left, +1 = fully out right, 0 = on deck); the
@@ -253,7 +253,7 @@ fun Turntable(isPlaying: Boolean, accent: Color, gyroTilt: FloatState, modifier:
         }
         swapRunning = true
         swapJob[0] = swapScope.launch {
-            // Exact macOS timeline — durations and easings verbatim from
+            // Exact macOS timeline, durations and easings verbatim from
             // TransportStrip.swift swap(): needle lifts to 0.55 and parks, the
             // OLD record slides out left in two eased steps, jumps unseen to +1
             // (the NEW record off-deck right), slides in (1 → 0.45 → 0) while
@@ -319,18 +319,18 @@ fun Turntable(isPlaying: Boolean, accent: Color, gyroTilt: FloatState, modifier:
             }
             // Exit ONLY when paused AND fully settled (disc stopped, needle
             // parked). While playing the loop must keep running so the disc
-            // spins — never exit on the playing branch.
+            // spins, never exit on the playing branch.
             if (!isPlaying && speed <= 0.002f && needle >= 0.998f) break
             delay(16L)
         }
     }
 
-    // Round-5 change 2: precomputed wood-grain geometry — rebuilt only when the
+    // Round-5 change 2: precomputed wood-grain geometry, rebuilt only when the
     // canvas size changes (plain class, NOT snapshot state: writing it during
     // draw must never invalidate the composition).
     val plinthCache = remember { PlinthCache() }
     // Round-15 (E3): the tonearm quad is rebuilt EVERY frame from the live
-    // needle angle — allocate the Path ONCE and mutate it in place (reset +
+    // needle angle, allocate the Path ONCE and mutate it in place (reset +
     // rebuild), same pattern as SpectrumPathCache in MainActivity. Identical
     // geometry per frame, zero per-frame allocation.
     val armPath = remember { Path() }
@@ -348,7 +348,7 @@ fun Turntable(isPlaying: Boolean, accent: Color, gyroTilt: FloatState, modifier:
         val discR = s * 0.327f                    // rim ≈ 17/52
         val labelR = discR * 0.30f                // center label
 
-        // ── Wood-grain plinth (square bounding frame — drawn FIRST, the deck
+        // ── Wood-grain plinth (square bounding frame, drawn FIRST, the deck
         // sits on it like vinyl on a wooden base). Per-frame cost: base fill +
         // two grain strokes over cached Paths (+ two bevel strokes).
         if (plinthCache.w != w || plinthCache.h != h) {
@@ -364,7 +364,7 @@ fun Turntable(isPlaying: Boolean, accent: Color, gyroTilt: FloatState, modifier:
         drawPath(plinthCache.bevelInner, BevelLight, style = Stroke(width = max(0.5f, s * 0.01f)))
 
         // ── Round-11 item 7: light circle (platter visible) when record is off-deck ──
-        // Round-12 item 6: was WHITE @ 0.85 — now CREAM (#F2E8D5, same alpha so
+        // Round-12 item 6: was WHITE @ 0.85, now CREAM (#F2E8D5, same alpha so
         // the wood still reads through) with a small BLACK spindle dot dead
         // center, so the empty deck reads as a real label-less platter instead
         // of a blank white hole. Dot diameter ≈ 8% of the disc diameter
@@ -377,7 +377,7 @@ fun Turntable(isPlaying: Boolean, accent: Color, gyroTilt: FloatState, modifier:
                 radius = discR * 0.95f,
                 center = discC
             )
-            // Spindle dot — near-black, centered on the platter.
+            // Spindle dot, near-black, centered on the platter.
             drawCircle(
                 color = SpindleBlack,
                 radius = discR * 0.08f,
@@ -392,14 +392,14 @@ fun Turntable(isPlaying: Boolean, accent: Color, gyroTilt: FloatState, modifier:
         clipPath(plinthCache.base) {
         translate(slide * s * 0.85f, 0f) {
         rotate(angle, pivot = discC) {
-            // Disc body — EXACTLY #000000 deep-black vinyl (round-5 change 2);
+            // Disc body, EXACTLY #000000 deep-black vinyl (round-5 change 2);
             // the faint rim stroke keeps the edge readable against the wood.
             drawCircle(color = Color(0xFF000000), radius = discR, center = discC)
             drawCircle(
                 color = Color.White.copy(alpha = 0.14f), radius = discR, center = discC,
                 style = Stroke(width = max(0.5f, s * 0.01f)),
             )
-            // Concentric grooves: subtle LIGHTER rings over the pure black —
+            // Concentric grooves: subtle LIGHTER rings over the pure black,
             // visible but quiet. 9 thin rings from just outside the label to
             // ~92% of the rim, alpha drifting 0.07 → 0.13 outward.
             val grooveW = max(0.5f, s * 0.008f)
@@ -417,7 +417,7 @@ fun Turntable(isPlaying: Boolean, accent: Color, gyroTilt: FloatState, modifier:
                 color = Color.Black.copy(alpha = 0.35f), radius = labelR, center = discC,
                 style = Stroke(width = max(0.5f, s * 0.008f)),
             )
-            // Single subtle marker — a short white tick just past the label edge,
+            // Single subtle marker, a short white tick just past the label edge,
             // so rotation is actually visible against the concentric grooves.
             drawLine(
                 color = Color.White.copy(alpha = 0.5f),
@@ -436,12 +436,12 @@ fun Turntable(isPlaying: Boolean, accent: Color, gyroTilt: FloatState, modifier:
         }   // slide translate
         }   // plinth clip
 
-        // ── Tonearm (static except the gyro nudge — never inherits disc spin) ──
+        // ── Tonearm (static except the gyro nudge, never inherits disc spin) ──
         // Sensor read happens HERE, in the draw scope: no composition invalidation.
         val tilt = min(1f, max(-1f, gyroTilt.floatValue)) // defensive clamp
-        // B1: θ = 157° − 70°·needle — the CUE position sits comfortably OVER
+        // B1: θ = 157° − 70°·needle, the CUE position sits comfortably OVER
         // the disc (tip ≈ 56% of the disc radius from center) instead of hugging
-        // the rim (old 165° put it at ≈ 82% — "too close to the disc edge").
+        // the rim (old 165° put it at ≈ 82%, "too close to the disc edge").
         // needle=1 → 87°: still parks clear of the R ≈ 17 rim (r ≈ 27).
         // Gyro adds at most ±5° to the ARM only.
         val thetaDeg = 157f - 70f * needle + tilt * 5f

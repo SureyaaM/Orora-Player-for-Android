@@ -11,7 +11,7 @@ data class Track(
     val uri: Uri,
     // C6 fidelity: optional artist + duration for the macOS-style queue row
     // (artist line + mono duration). Null when the source doesn't provide them
-    // (SAF imports, tagless files) — the row then hides the artist line and
+    // (SAF imports, tagless files), the row then hides the artist line and
     // shows the "–:––" duration placeholder.
     val artist: String? = null,
     val durationMs: Long? = null,

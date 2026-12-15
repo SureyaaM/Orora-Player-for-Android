@@ -36,7 +36,7 @@ import kotlinx.coroutines.delay
 // ── Item 16 (round 7) + item 5 (round 8): cold-start splash ──────────────────
 // A PURE overlay: full-screen Box the parent places at the root of the
 // composition with visible=true during cold start. It never navigates and
-// touches no state outside its parameters — it just plays once and reports
+// touches no state outside its parameters, it just plays once and reports
 // back through onFinished(). Uses only animation primitives the project
 // already ships (animateFloatAsState + tween + graphicsLayer + LaunchedEffect);
 // no new dependencies, no Transition machinery.
@@ -44,7 +44,7 @@ import kotlinx.coroutines.delay
 // Choreography (round-8 item 5, verbatim): the mark shows centered with the
 // wordmark, then "animates to become small and drop down to the lower left
 // corner (and become the record player animation)" as ONE smooth seamless
-// transition — the mark shrinks from the 180dp hero size to the card tile's
+// transition, the mark shrinks from the 180dp hero size to the card tile's
 // 76dp WHILE traveling diagonally into the tile's published center, the
 // wordmark fades early, and the black stage fades out over the last fifth of
 // the exit so the live turntable (already spinning underneath) is what the
@@ -59,7 +59,7 @@ private const val SPLASH_MARK_DP = 180f
 private const val SPLASH_ICON_DP = 76f
 
 // Round-10 issue 1 (overshrink): ic_record_mark is a 108-unit vector whose
-// WOOD PLINTH spans only units 18..90 — the visible mark is 72/108 of the
+// WOOD PLINTH spans only units 18..90, the visible mark is 72/108 of the
 // box. Scaling the 180dp box by SPLASH_ICON_DP/SPLASH_MARK_DP landed the
 // VISIBLE mark at 180 × (72/108) × (76/180) ≈ 51dp, i.e. PAST the 76dp card
 // tile, so the hand-off popped (mark shrinks small, live turntable reappears
@@ -69,11 +69,11 @@ private const val MARK_FILL = 72f / 108f
 private const val SPLASH_TARGET_SCALE = SPLASH_ICON_DP / (SPLASH_MARK_DP * MARK_FILL) // ≈ 0.633
 
 /** Round-9 item 1 (smoothness): the old curve was a PURE ease-in (0.42,0,1,1)
- *  — slow start, MAXIMUM speed at the end, so the mark slammed into the tile
+ *, slow start, MAXIMUM speed at the end, so the mark slammed into the tile
  *  at full velocity right as the stage faded: an abrupt, "not smooth" landing.
  *  Material-standard decelerate (0.4,0,0.2,1) instead: the drop starts with
  *  intent and EASES INTO the tile centre, coming to rest exactly where the
- *  live turntable tile is — the mark settles into its destination before the
+ *  live turntable tile is, the mark settles into its destination before the
  *  stage dissolve completes. No cut, no mid-flight disappearance. */
 private val SplashExitEasing = CubicBezierEasing(0.4f, 0f, 0.2f, 1f)
 
@@ -95,7 +95,7 @@ fun OroraSplash(
     LaunchedEffect(Unit) {
         delay(SPLASH_HOLD_MS)
         exiting = true
-        // +60 ms: the tween starts one frame after `exiting` flips — wait for
+        // +60 ms: the tween starts one frame after `exiting` flips, wait for
         // it to fully settle before removing the overlay (round-9 item 1).
         delay(SPLASH_EXIT_MS + 60)
         onFinished()
@@ -115,9 +115,9 @@ fun OroraSplash(
 
     // Round-10 issue 1: target scale compensates for the vector's 72/108
     // plinth fill so the VISIBLE mark lands exactly on the 76dp tile (never
-    // below it — the tween is monotonic, the coerce is a hard floor).
+    // below it, the tween is monotonic, the coerce is a hard floor).
     val heroScale = (1f - t * (1f - SPLASH_TARGET_SCALE)).coerceAtLeast(SPLASH_TARGET_SCALE) // 1 → 0.633
-    // Travel: screen center → tile center, eased with the same t (px units —
+    // Travel: screen center → tile center, eased with the same t (px units,
     // graphicsLayer translates in pixels).
     val tx = exitCenterX?.floatValue ?: -1f
     val ty = exitCenterY?.floatValue ?: -1f
@@ -125,7 +125,7 @@ fun OroraSplash(
     val travelY = if (ty > 0f && ownH.floatValue > 0f) (ty - ownH.floatValue / 2f) * t else 0f
 
     // Wordmark fades out in the first third of the exit (round-9: slightly
-    // earlier, so the name is gone WHILE the record is still shrinking —
+    // earlier, so the name is gone WHILE the record is still shrinking,
     // matches "the name disappears while the record player reduces in size");
     // the stage (black) fades over the last ~28% so the mark dissolves onto
     // the live player.
@@ -157,7 +157,7 @@ fun OroraSplash(
             )
             Spacer(Modifier.height(24.dp))
             Text(
-                text = "ORORA PLAYER",
+                text = "Orora Player",
                 color = accent,
                 fontSize = 28.sp,
                 fontWeight = FontWeight.SemiBold,

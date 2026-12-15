@@ -4,7 +4,7 @@ import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** User playlists persisted as JSON in SharedPreferences — the Android counterpart
+/** User playlists persisted as JSON in SharedPreferences, the Android counterpart
  *  of the desktop app's `playlists.v1`. Entries reference library tracks by
  *  MediaStore id, so a playlist survives rescans while its files stay on device. */
 class PlaylistStore(context: Context) {
@@ -45,7 +45,7 @@ class PlaylistStore(context: Context) {
         save(updated)
     }
 
-    /** Round-9 issue 7: batch multi-select add — appends several ids in ONE
+    /** Round-9 issue 7: batch multi-select add, appends several ids in ONE
      *  save; duplicates inside the batch and against the playlist are skipped. */
     fun addTracks(name: String, trackIds: List<Long>) {
         val idx = playlists.indexOfFirst { it.name == name }; if (idx < 0) return
@@ -57,7 +57,7 @@ class PlaylistStore(context: Context) {
         save(updated)
     }
 
-    /** Round-10 issue 4: replace a playlist's ENTIRE track list in ONE save —
+    /** Round-10 issue 4: replace a playlist's ENTIRE track list in ONE save,
      *  the re-add dialog commits the checked set: ids that stayed checked keep
      *  their relative order, ids that were unchecked drop out, newly checked
      *  ids append. No-op when the playlist is missing. */

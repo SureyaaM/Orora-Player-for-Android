@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Orora Player record-player mark — round-8 item 2: the mark must look exactly
+  Orora Player record-player mark, round-8 item 2: the mark must look exactly
   like the in-app Turntable, so the plinth is now WOOD (base #5C4030 with
-  deterministic wavy grain streaks, dark + light, and bevel highlights — the
+  deterministic wavy grain streaks, dark + light, and bevel highlights, the
   same token set as Turntable.kt's WoodBase/GrainDark/GrainLight/Bevel*), not
   the flat dark panel of the previous revision. Disc, grooves, label and
   tonearm keep the verified Turntable geometry (108 canvas, mark inside the
@@ -13,7 +13,7 @@
     label   accent-cyan center label + black spindle dot
     arm     tapered quad, pivot (84.5,29.1) upper-right, θ=157° (y-down),
             accent needle tip resting mid-groove
-  Standalone vector: literal colors only, NO theme attributes — safe from
+  Standalone vector: literal colors only, NO theme attributes, safe from
   notifications (R.drawable.ic_record_mark), splash and launcher foreground.
   Default accent per Settings.Presets ("orora") = #00E5FF.
 -->

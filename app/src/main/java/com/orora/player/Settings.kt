@@ -5,6 +5,7 @@ import androidx.compose.ui.graphics.Color
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
+import kotlin.math.roundToInt
 
 data class ColorPack(
     var id: String = UUID.randomUUID().toString(),
@@ -28,43 +29,53 @@ object Presets {
         AccentPreset("custom", "Custom…",         "")
     )
 
-    /** Round-5 change 3: traditional Japanese color-book (和色) triplets for the
-     *  solid spectrum — (bars, peaks, floor). Muted, premium tones that stay
-     *  legible on Surface #12141A and on the black stage; no neons.
-     *  Round-12 item 9: + `accent` — the UI accent hex the preset writes
-     *  alongside bars/peaks/floor, so tapping a preset ALSO re-tints the play
-     *  button / selection / seekbar (previously only the spectrum colors moved). */
+    /** Round-16 issue 3.g: the owner's 16-palette table REPLACES the former
+     *  和色 + Kubrick spectrum sets (deleted verbatim). Ids are ≤4 chars and
+     *  used EXACTLY as tabulated; per the table `spectrum` = bars, `peak` =
+     *  peaks, `accent` = the UI tint a tap writes alongside the triple.
+     *
+     *  FLOOR DERIVATION (documented choice): every RGB channel at 50%, the
+     *  same ~45-55% darkening the hand-picked legacy floors used (konpeki
+     *  #3D6FB4→#1B3A5C ≈ ×0.5, ruby #A51E2E→#571019, sumi #8A94A6→#3A4150),
+     *  computed instead of hand-picked so every palette's floor stays coherent
+     *  with its bars, including the very dark spectra (METR #1F2937→#0F141B,
+     *  SYNT #172554→#0B122A). */
     data class SpectrumPreset(val id: String, val label: String, val bars: String, val peaks: String, val floor: String, val accent: String)
+    /** Floor = bars darkened ×0.5 per channel, rounded (see the note above). */
+    private fun floorOf(bars: String): String {
+        val c = hexToColor(bars)
+        fun ch(v: Float) = (v * 255f * 0.5f).roundToInt().coerceIn(0, 255)
+        return "#%02X%02X%02X".format(ch(c.red), ch(c.green), ch(c.blue))
+    }
     val spectrum = listOf(
-        SpectrumPreset("konpeki", "紺碧 Konpeki", "#3D6FB4", "#7FB2E8", "#1B3A5C", "#7FB2E8"),
-        SpectrumPreset("shu",     "朱 Shu",       "#C9553D", "#F0785A", "#5C2A22", "#F0785A"),
-        SpectrumPreset("matcha",  "抹茶 Matcha",  "#8A9A5B", "#B7C48A", "#3E4A2E", "#B7C48A"),
-        SpectrumPreset("fuji",    "藤 Fuji",      "#8B7CB8", "#C3B2E0", "#3A3157", "#C3B2E0"),
-        SpectrumPreset("kin",     "金 Kin",       "#C9A227", "#E8C96A", "#5C4A1E", "#E8C96A"),
-        SpectrumPreset("sumi",    "墨 Sumi",      "#8A94A6", "#C8CEDA", "#3A4150", "#C8CEDA"),
-        // Round-12 item 10: Goa — Royal Enfield Goan Classic 350 'Trip Teal'
-        // colorway (retro Goan moto-culture): teal body + cream pinstriping +
-        // deep-teal floor + mandala-orange accent. Label exactly "Goa".
-        SpectrumPreset("goa",     "Goa",          "#17827E", "#F2E8D5", "#0B4A47", "#E8722A"),
-        // Round-15 item 2: five KUBRICK-film palettes. 60:30:10 discipline:
-        // bars = the 60% dominant field color, accent = the 30% UI tint,
-        // peaks = the 10% pop (peak caps); floor = a darker variant of bars.
-        // Labels are the ≤4-char film names. Item 1's swatch rule displays
-        // every color a tap applies — these accents differ from the triple,
-        // so their chips render a 4th (accent) dot.
-        SpectrumPreset("ruby", "RUBY", "#A51E2E", "#EDE4D0", "#571019", "#D9A441"), // The Shining — crimson field / gold UI / ivory-cream caps
-        SpectrumPreset("hal",  "HAL",  "#4A6D8C", "#D94032", "#24384F", "#F0F3F5"), // 2001 — steel-blue field / clinical-white UI / red-eye caps
-        SpectrumPreset("ludo", "LUDO", "#6B4A9E", "#F4F2EC", "#33205A", "#EE781E"), // A Clockwork Orange — violet field / orange UI / stark-white caps
-        SpectrumPreset("lynd", "LYND", "#6C7A4C", "#F7E7B4", "#353F23", "#DE9A33"), // Barry Lyndon — olive field / amber UI / candle-cream caps
-        SpectrumPreset("eyes", "EYES", "#425366", "#E0B44F", "#202B38", "#C4485A"), // Eyes Wide Shut — midnight-slate field / deep-red UI / candle-gold caps
+        SpectrumPreset("ROSÉ", "ROSÉ", "#F2B5BC", "#8C1C2C", floorOf("#F2B5BC"), "#C8A2C8"),
+        SpectrumPreset("MIST", "MIST", "#F7C9D2", "#B25D85", floorOf("#F7C9D2"), "#A7CED6"),
+        SpectrumPreset("VELV", "VELV", "#8C1C2C", "#E8C37A", floorOf("#8C1C2C"), "#D9895A"),
+        SpectrumPreset("COVE", "COVE", "#F2E3B3", "#E3B23C", floorOf("#F2E3B3"), "#9CBFB1"),
+        SpectrumPreset("AQUA", "AQUA", "#0E3A5C", "#FFD166", floorOf("#0E3A5C"), "#0066FF"),
+        SpectrumPreset("AMBR", "AMBR", "#E9C46A", "#FF6F00", floorOf("#E9C46A"), "#8F583C"),
+        SpectrumPreset("DUST", "DUST", "#DADDC1", "#8BAAAF", floorOf("#DADDC1"), "#B1A7EB"),
+        SpectrumPreset("ENUI", "ENUI", "#A9AFE0", "#5E5F8C", floorOf("#A9AFE0"), "#CFF28C"),
+        SpectrumPreset("RUSH", "RUSH", "#E3DAC3", "#415055", floorOf("#E3DAC3"), "#AD4943"),
+        SpectrumPreset("RUST", "RUST", "#8B5556", "#E6A8D9", floorOf("#8B5556"), "#F47C5E"),
+        SpectrumPreset("SPRT", "SPRT", "#A9D159", "#B13546", floorOf("#A9D159"), "#555832"),
+        SpectrumPreset("ULTR", "ULTR", "#465DAA", "#F8B400", floorOf("#465DAA"), "#78CDD0"),
+        SpectrumPreset("SAKU", "SAKU", "#E6DADA", "#7058A3", floorOf("#E6DADA"), "#AC8181"),
+        SpectrumPreset("METR", "METR", "#1F2937", "#A78BFA", floorOf("#1F2937"), "#22D3EE"),
+        SpectrumPreset("SYNT", "SYNT", "#172554", "#F43F5E", floorOf("#172554"), "#3B82F6"),
+        SpectrumPreset("REEF", "REEF", "#00838F", "#FFD166", floorOf("#00838F"), "#FF6F61"),
     )
 
     /** Round-6 E6: the previous cyan→magenta→gold height gradient as one named
      *  preset (虹 Niji = rainbow). The hex triple doubles as the chip swatch
-     *  preview AND the fixed gradient stops (bottom→top). Tapping the chip
-     *  enables gradient render mode; solid presets and hex commits switch back
-     *  to solid (solid stays the default).
-     *  Round-12 item 9: 4th field is the accent (magenta — the gradient's
+     *  preview AND the fixed gradient stops (bottom→top).
+     *  Round-16 issue 3.g: its chip is GONE from the Themes UI (the spectrum
+     *  row is EXACTLY the 16 tabulated palettes + saved packs), the val STAYS
+     *  because MainActivity's RampCache/GRAD_* read its stops for the legacy
+     *  gradientMode render path (a persisted gradientMode=true from an older
+     *  build still renders; any palette tap or custom-color commit clears the
+     *  flag). Tapping a solid preset switches gradient mode off.
+     *  Round-12 item 9: 4th field is the accent (magenta, the gradient's
      *  mid-stop; the UI accent follows the spectrum preset like the solid ones). */
     val gradient = SpectrumPreset("niji", "虹 Niji", "#00E5FF", "#FF4FD8", "#FFC93C", "#FF4FD8")
 }
@@ -82,7 +93,7 @@ class Settings(context: Context) {
     var accentHex: String get() = prefs.getString("accentHex", "#00E5FF") ?: "#00E5FF"; set(v) = prefs.edit().putString("accentHex", v).apply()
     var mainHex: String get() = prefs.getString("mainHex", "#00E5FF") ?: "#00E5FF"; set(v) = prefs.edit().putString("mainHex", v).apply()
     var peakHex: String get() = prefs.getString("peakHex", "#0B3B8C") ?: "#0B3B8C"; set(v) = prefs.edit().putString("peakHex", v).apply()
-    // Round-5 change 3: third spectrum color — the idle/resting floor-row caps.
+    // Round-5 change 3: third spectrum color, the idle/resting floor-row caps.
     var floorHex: String get() = prefs.getString("floorHex", "#082448") ?: "#082448"; set(v) = prefs.edit().putString("floorHex", v).apply()
     // Round-6 E6: the previous cyan→magenta→gold gradient lives behind this flag.
     // SOLID is the default; the Niji preset enables gradient mode, and any solid
@@ -136,7 +147,7 @@ class Settings(context: Context) {
     // ── Round-14 issue 4: persisted duration cache (uri → durationMs) ────────
     // MediaMetadataRetriever resolves durations for files MediaStore has not
     // indexed yet (fresh SAF imports). Before this, those resolutions died with
-    // the process — a kill right after adding a folder left every duration
+    // the process, a kill right after adding a folder left every duration
     // empty until a manual rescan. The cache is written with commit() (sync,
     // survives process death), read back at every scan so relaunch shows
     // durations with no MMR wait, and capped (oldest entries trimmed first) so
@@ -173,7 +184,7 @@ class Settings(context: Context) {
         val kept = if (merged.size > durationsCap) merged.entries.toList().takeLast(durationsCap) else merged.entries.toList()
         val out = JSONArray()
         for (e in kept) out.put(JSONArray().put(e.key).put(e.value))
-        // commit() — NOT apply(): the requirement is that durations survive a
+        // commit(), NOT apply(): the requirement is that durations survive a
         // process kill, and apply() can lose the last write on an abrupt kill.
         // Callers run this on Dispatchers.IO, so the sync disk write is safe.
         prefs.edit().putString(durationsKey, out.toString()).commit()

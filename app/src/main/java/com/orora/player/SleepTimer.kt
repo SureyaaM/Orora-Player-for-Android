@@ -9,21 +9,21 @@ import android.content.Context
  * this keeps its OWN SharedPreferences namespace ("orora_sleep") so the timer
  * survives sheet close AND app kill, and is restored on service start /
  * relaunch without touching any other file's prefs. Every mutation is written
- * with commit() — NOT apply() — because the requirement is that a kill right
+ * with commit(), NOT apply(), because the requirement is that a kill right
  * after selection never loses the timer (same reasoning as
  * Settings.cacheDurations).
  *
  * Three states, exactly matching the Options dropdown:
- *   MODE_OFF           — no timer (default; "Off" clears everything)
- *   MODE_END_OF_TRACK  — pause when the CURRENT track finishes, WITHOUT
+ *   MODE_OFF         , no timer (default; "Off" clears everything)
+ *   MODE_END_OF_TRACK, pause when the CURRENT track finishes, WITHOUT
  *                        auto-advancing. Consumed by AudioGraph at the
  *                        track's natural end (see its writerLoop hook).
- *   MODE_COUNTDOWN     — pause at an absolute wall-clock deadline
+ *   MODE_COUNTDOWN   , pause at an absolute wall-clock deadline
  *                        (deadlineMs). Fired by PlaybackService from its
- *                        EXISTING 1 s ticker — no new threads, no wake
+ *                        EXISTING 1 s ticker, no new threads, no wake
  *                        locks, battery-neutral.
  *
- * Firing semantics (requirement): the timer PAUSES playback — it never stops
+ * Firing semantics (requirement): the timer PAUSES playback, it never stops
  * the service and never kills the notification. Both fire paths consume the
  * timer (persist it back to OFF) so the Options row flips to "Off" on its
  * next live re-read.
@@ -40,15 +40,15 @@ object SleepTimer {
     private fun prefs(context: Context) =
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
-    /** Current mode — cheap in-memory read after first access. */
+    /** Current mode, cheap in-memory read after first access. */
     fun mode(context: Context): Int = prefs(context).getInt(KEY_MODE, MODE_OFF)
 
-    /** Wall-clock (epoch ms) deadline — only meaningful in MODE_COUNTDOWN. */
+    /** Wall-clock (epoch ms) deadline, only meaningful in MODE_COUNTDOWN. */
     fun deadlineMs(context: Context): Long = prefs(context).getLong(KEY_DEADLINE, 0L)
 
     fun isActive(context: Context): Boolean = mode(context) != MODE_OFF
 
-    /** "Off" — clears any timer (mode + deadline). */
+    /** "Off", clears any timer (mode + deadline). */
     fun setOff(context: Context) = persist(context, MODE_OFF, 0L)
 
     fun setEndOfTrack(context: Context) = persist(context, MODE_END_OF_TRACK, 0L)
@@ -57,7 +57,7 @@ object SleepTimer {
         persist(context, MODE_COUNTDOWN, deadlineEpochMs)
 
     private fun persist(context: Context, mode: Int, deadline: Long) {
-        // commit() — NOT apply(): the selection must survive an abrupt process
+        // commit(), NOT apply(): the selection must survive an abrupt process
         // kill. Runs on the main thread from UI taps / the 1 s ticker; the
         // write is two keys, so the sync disk cost is negligible.
         prefs(context).edit()
@@ -72,7 +72,7 @@ object SleepTimer {
         if (mode(context) == MODE_COUNTDOWN) (deadlineMs(context) - nowMs).coerceAtLeast(0L) else 0L
 
     /** AudioGraph hook: returns true (and persists OFF) when the "End of this
-     *  track" timer was armed — the caller then PAUSES at the track's natural
+     *  track" timer was armed, the caller then PAUSES at the track's natural
      *  end instead of auto-advancing. false = timer not armed / already
      *  consumed; the caller proceeds with the normal advance path. */
     fun consumeEndOfTrack(context: Context): Boolean {
@@ -81,17 +81,17 @@ object SleepTimer {
         return true
     }
 
-    /** Service hook (PEEK — does NOT consume): true when a COUNTDOWN timer
+    /** Service hook (PEEK, does NOT consume): true when a COUNTDOWN timer
      *  has reached its wall-clock deadline. The ticker pauses playback FIRST
-     *  and persists OFF ([setOff]) only once the pause actually landed —
+     *  and persists OFF ([setOff]) only once the pause actually landed,
      *  togglePlay ignores taps during the load window, so consuming before
      *  the pause would silently eat the deadline if that tap were swallowed.
      *  A deadline that passed while the app was dead stays armed and fires on
-     *  the first tick after playback resumes — the restore-on-relaunch path. */
+     *  the first tick after playback resumes, the restore-on-relaunch path. */
     fun isDue(context: Context, nowMs: Long): Boolean =
         mode(context) == MODE_COUNTDOWN && nowMs >= deadlineMs(context)
 
-    /** "27:14" / "1:05:00" — the Options row's live time-left label. */
+    /** "27:14" / "1:05:00", the Options row's live time-left label. */
     fun formatLeft(ms: Long): String {
         val totalSecs = ms / 1000
         val h = totalSecs / 3600

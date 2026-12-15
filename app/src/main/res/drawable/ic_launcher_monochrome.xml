@@ -3,7 +3,7 @@
   Adaptive-icon MONOCHROME layer (Android 13+ themed icons): the record-player
   mark as a WHITE silhouette on transparent, so the launcher can recolor it
   per user theme. Flat white fill/stroke; grooves conveyed by alpha-weighted
-  white strokes. This is the platform-supported best effort — per-user-theme
+  white strokes. This is the platform-supported best effort, per-user-theme
   icon tinting on older Android (<13) is not possible without runtime icon
   replacement.
 -->

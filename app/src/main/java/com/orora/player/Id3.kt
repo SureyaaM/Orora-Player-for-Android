@@ -5,7 +5,7 @@ import android.net.Uri
 import java.io.File
 import java.io.RandomAccessFile
 
-/** Round-3 issue 4: minimal ID3v2 tag reader (NO new dependencies — pure
+/** Round-3 issue 4: minimal ID3v2 tag reader (NO new dependencies, pure
  *  java.io). Parses the tag header + text frames TIT2/TT2 (title),
  *  TPE1/TP1 (artist) and TALB/TAL (album) across ID3v2.2 (3-byte IDs,
  *  3-byte regular sizes), v2.3 (4-byte IDs, 4-byte regular sizes) and v2.4
@@ -13,14 +13,14 @@ import java.io.RandomAccessFile
  *  → 0xFF), extended headers and footers, and the four text encodings
  *  (ISO-8859-1 / UTF-16-with-BOM / UTF-16BE / UTF-8).
  *
- *  Returns null when the file has no readable ID3v2 tag — callers then fall
+ *  Returns null when the file has no readable ID3v2 tag, callers then fall
  *  back to the filename heuristic in PlaybackService.splitTitle. */
 data class Id3Tags(val title: String?, val artist: String?, val album: String?) {
 
     companion object {
         fun parse(file: File): Id3Tags? = try {
             RandomAccessFile(file, "r").use { raf ->
-                // Round-9: only the head matters — ID3v2 lives at the front of
+                // Round-9: only the head matters, ID3v2 lives at the front of
                 // the file; reading 1 MB keeps big files cheap.
                 val n = minOf(raf.length(), 1L shl 20).toInt()
                 val head = ByteArray(n)
@@ -32,7 +32,7 @@ data class Id3Tags(val title: String?, val artist: String?, val album: String?) 
             null
         }
 
-        /** Round-9 issue 2: parse tags straight from a content/file Uri — the
+        /** Round-9 issue 2: parse tags straight from a content/file Uri, the
          *  streaming engine never writes a temp file, so the load path reads
          *  the head (1 MB) through the ContentResolver instead. */
         fun parse(context: Context, uri: Uri): Id3Tags? = try {
@@ -112,12 +112,12 @@ data class Id3Tags(val title: String?, val artist: String?, val album: String?) 
                         var dataStart = pos + headerLen
                         var dataLen = size
                         // v2.4 data-length indicator (flag bit 1): first 4 bytes
-                        // of the payload hold the real length — skip the field.
+                        // of the payload hold the real length, skip the field.
                         if (major == 4 && (frameFlags and 0x0002) != 0 && dataLen >= 5) {
                             dataStart += 4
                             dataLen -= 4
                         }
-                        if (grouped) { /* block frames carry no inline text — skip */ }
+                        if (grouped) { /* block frames carry no inline text, skip */ }
                         else if (id == "TIT2" || id == "TT2") {
                             title = decodeText(body, dataStart, dataLen) ?: title
                         } else if (id == "TPE1" || id == "TP1") {
@@ -129,7 +129,7 @@ data class Id3Tags(val title: String?, val artist: String?, val album: String?) 
                     pos += headerLen + size
                     if (title != null && artist != null && album != null) break
                 }
-                if (footerPresent) { /* 10-byte footer after the body — already excluded */ }
+                if (footerPresent) { /* 10-byte footer after the body, already excluded */ }
                 if (title == null && artist == null && album == null) return null
                 return Id3Tags(title, artist, album)
         }
@@ -168,12 +168,12 @@ data class Id3Tags(val title: String?, val artist: String?, val album: String?) 
          *  Round-6 item 9 / mojibake fix: trailing NUL padding used to be
          *  stripped BYTE-wise (`while b[end-1]==0 end--`). Every ASCII
          *  character in UTF-16 carries a 0x00 byte, so that loop ate the LOW
-         *  byte of the LAST character — 'Thunderstruck' LE ends … 6B 00 +
+         *  byte of the LAST character, 'Thunderstruck' LE ends … 6B 00 +
          *  NUL 00 00, and three zeros got stripped, leaving a dangling 6B.
          *  An odd-length UTF-16 slice makes the charset decoder emit a
          *  trailing U+FFFD: the 'Thunderstruc\uFFFD' / 'AC/D\uFFFD'
          *  notification bug. Fix: decode the WHOLE payload and trim NULs
-         *  from the decoded STRING (encoding-safe and surrogate-pair-safe —
+         *  from the decoded STRING (encoding-safe and surrogate-pair-safe,
          *  a cut can never land mid-glyph); an odd UTF-16 remainder can only
          *  be truncated padding, so it is dropped before decoding instead of
          *  reaching the decoder as a dangling half-unit. */

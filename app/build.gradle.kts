@@ -20,12 +20,30 @@ android {
         vectorDrawables { useSupportLibrary = true }
     }
 
+    // Play release signing (round-15+): the upload keystore lives OUTSIDE the repo
+    // (~/.secrets/orora-upload-keystore.p12, password in a 600-perm file) so no secret
+    // is ever committed. If the keystore is absent the release build stays unsigned.
+    val uploadKs = File(System.getProperty("user.home"), ".secrets/orora-upload-keystore.p12")
+    val uploadKsPassFile = File(System.getProperty("user.home"), ".secrets/orora-upload-keystore.txt")
+    val uploadKsReady = uploadKs.exists() && uploadKsPassFile.exists()
+    if (uploadKsReady) {
+        signingConfigs {
+            create("release") {
+                storeFile = uploadKs
+                storePassword = uploadKsPassFile.readText().trim()
+                keyAlias = "orora-upload"
+                keyPassword = storePassword
+            }
+        }
+    }
+
     buildTypes {
         debug {
             isDebuggable = true
         }
         release {
             isMinifyEnabled = false
+            signingConfig = if (uploadKsReady) signingConfigs.getByName("release") else null
         }
     }
     compileOptions {
@@ -37,7 +55,7 @@ android {
     }
     buildFeatures {
         compose = true
-        // Round-15 (S3): AGP 8 does not generate BuildConfig unless asked —
+        // Round-15 (S3): AGP 8 does not generate BuildConfig unless asked,
         // every Log.x in the app is gated behind BuildConfig.DEBUG, so release
         // builds must still have the class (emitting nothing at runtime).
         buildConfig = true

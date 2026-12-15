@@ -4,12 +4,12 @@ import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.math.sqrt
 
-/** Radix-2 FFT, power of two — mirrors the Swift vDSP fallback with magnitudes doubled
+/** Radix-2 FFT, power of two, mirrors the Swift vDSP fallback with magnitudes doubled
  *  (pre/post-scale parity). Computes a real FFT in Double internally and returns
  *  FloatArray magnitudes for the first `size/2 + 1` bins.
  *
  *  Perf: the Hann window and every stage's twiddle factors are precomputed in the
- *  constructor — the spectrum loop used to pay 2048 cos + a sin/cos per butterfly
+ *  constructor, the spectrum loop used to pay 2048 cos + a sin/cos per butterfly
  *  on EVERY 20 ms tick. `magnitudeInto` writes into a caller-owned output array and
  *  reuses internal scratch buffers (NOT thread-safe; single-caller use, i.e. the
  *  spectrum loop). `magnitude` keeps the original public API for any other caller. */
@@ -23,7 +23,7 @@ class Fft(private val size: Int) {
 
     init {
         require(size == (1 shl log2) && size >= 4) { "FFT size must be a power of two (>= 4)" }
-        // Round-6 E7: PERIODIC Hann (denominator `size`, not `size - 1`) — exact
+        // Round-6 E7: PERIODIC Hann (denominator `size`, not `size - 1`), exact
         // match with the desktop Spectrum.swift periodicHann. The symmetric window
         // shifted the coherent gain slightly and skewed the 0 dB normalization
         // calibration (norm = N·refAmp assumes the periodic window).
