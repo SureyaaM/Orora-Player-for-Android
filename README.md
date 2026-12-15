@@ -10,6 +10,13 @@ the bars jump on the bass, hold their height for a beat, and fall with weight.
 
 ## 🎬 See it in action
 
+<video src="assets/demo.mp4" controls muted playsinline width="300">
+  Your browser doesn't support HTML5 video. <a href="assets/demo.mp4">Download the demo</a>.
+</video>
+
+*27 seconds of the real thing: track playing over live bars, the queue sheet, a theme flip
+mid-tap, the color wheel, and the landscape pill-card.*
+
 ![Orora Player portrait, spectrum bars over the queue](assets/shot-phone-1.png)
 ![Queue sheet with the playing row highlighted](assets/shot-phone-2.png)
 ![Themes: spectrum presets and the color wheel](assets/shot-phone-3.png)
