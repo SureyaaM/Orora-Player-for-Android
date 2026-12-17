@@ -48,6 +48,14 @@ object Presets {
         return "#%02X%02X%02X".format(ch(c.red), ch(c.green), ch(c.blue))
     }
     val spectrum = listOf(
+        // Round-17 tester feedback: the FIRST-INSTALL palette (cyan bars, dark-blue
+        // peaks, darker-blue floor) was never one of the 16 tabulated palettes, so a
+        // tester who switched away could never get back to it. Restored here as an
+        // explicit preset. NOTE: floor is the literal first-install #082448, NOT
+        // floorOf(bars) (=#007380), so the Themes chip's active-state hex match holds
+        // on a fresh install (the chip reads as selected only when the live triple
+        // equals bars/peaks/floor exactly).
+        SpectrumPreset("DEF", "Default", "#00E5FF", "#0B3B8C", "#082448", "#00E5FF"),
         SpectrumPreset("ROSÉ", "ROSÉ", "#F2B5BC", "#8C1C2C", floorOf("#F2B5BC"), "#C8A2C8"),
         SpectrumPreset("MIST", "MIST", "#F7C9D2", "#B25D85", floorOf("#F7C9D2"), "#A7CED6"),
         SpectrumPreset("VELV", "VELV", "#8C1C2C", "#E8C37A", floorOf("#8C1C2C"), "#D9895A"),

@@ -8,6 +8,7 @@ import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.util.Log
 import android.Manifest
+import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import androidx.core.content.ContextCompat
 import android.os.Build
@@ -416,6 +417,11 @@ fun OroraApp() {
     val sheetTopPx = remember { mutableFloatStateOf(Float.MAX_VALUE) }
     val rootHPx = remember { mutableFloatStateOf(0f) }
     var controlsVisible by remember { mutableStateOf(true) }
+    // Round-17 tester feedback: TRUE only while in the immersive landscape entered
+    // via the portrait fullscreen button. The landscape swipe-down exit (seek window
+    // already hidden) fires ONLY in this mode, so free-rotating into landscape is
+    // untouched. Set by the fullscreen button, cleared by the gesture exit.
+    var fullscreenLandscape by remember { mutableStateOf(false) }
     // Round-15 item 4: interaction tick INSIDE the landscape seek-bar window,
     // bumped by any pointer-down/move in the card; the auto-hide effect keys
     // on it so the idle countdown restarts from the LAST interaction.
@@ -1520,8 +1526,25 @@ fun OroraApp() {
                                     totalY += change.position.y - change.previousPosition.y
                                     if (!swiped && abs(totalY) > landscapeSwipePx) {
                                         swiped = true
-                                        // Up (negative dy) = show, down = hide.
-                                        controlsVisible = totalY < 0f
+                                        // Up (negative dy) = show the transport window.
+                                        if (totalY < 0f) {
+                                            controlsVisible = true
+                                        } else if (controlsVisible) {
+                                            // Down with the window visible = hide it.
+                                            controlsVisible = false
+                                        } else if (fullscreenLandscape) {
+                                            // Round-17 tester feedback: down-swipe with the
+                                            // window ALREADY hidden, inside the button-entered
+                                            // fullscreen, exits back to portrait (the
+                                            // YouTube-style gesture). Free-rotated landscape
+                                            // (fullscreenLandscape == false) is unaffected:
+                                            // there the swipe is a no-op and rotation exits.
+                                            val act = generateSequence<android.content.Context>(context) {
+                                                (it as? android.content.ContextWrapper)?.baseContext
+                                            }.firstOrNull { it is Activity } as? Activity
+                                            act?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                                            fullscreenLandscape = false
+                                        }
                                         change.consume()
                                     }
                                 } while (event.changes.any { it.pressed })
@@ -1592,6 +1615,48 @@ fun OroraApp() {
                         val paneH = run {
                             val d = LocalDensity.current
                             (maxHeight * PANE_FRACTION - with(d) { cardHpx.floatValue.toDp() }).coerceAtLeast(80.dp)
+                        }
+                        // Round-17 tester feedback: a transparent "expand" affordance over
+                        // the spectrum — bottom-right of the visible top-40% region, just
+                        // above the docked pane — so testers discover the landscape mode.
+                        // Tapping forces immersive landscape; the way back is swipe-down
+                        // (see the landscape gesture exit) or system back. Hidden while a
+                        // sheet is open so it never floats over one.
+                        if (sheetKind == 0) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.BottomEnd)
+                                    .padding(bottom = maxHeight * PANE_FRACTION + 10.dp, end = 16.dp)
+                                    .background(Color.White.copy(alpha = 0.12f), shape = CircleShape)
+                                    .clickable {
+                                        val act = generateSequence<android.content.Context>(context) {
+                                            (it as? android.content.ContextWrapper)?.baseContext
+                                        }.firstOrNull { it is Activity } as? Activity
+                                        act?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                                        fullscreenLandscape = true
+                                    }
+                                    .padding(10.dp)
+                            ) {
+                                // Four corner brackets = the universal fullscreen glyph,
+                                // stroked by hand (no icon-pack dependency; matches the
+                                // codebase's other Canvas-drawn icons).
+                                Canvas(modifier = Modifier.size(22.dp)) {
+                                    val s = 2.dp.toPx()    // stroke width
+                                    val arm = 7.dp.toPx()  // bracket arm length
+                                    val o = s / 2f         // inset so strokes aren't clipped
+                                    val w = size.width - o
+                                    val h = size.height - o
+                                    val c = Color.White.copy(alpha = 0.9f)
+                                    drawLine(c, Offset(o, o), Offset(o + arm, o), s, StrokeCap.Round)
+                                    drawLine(c, Offset(o, o), Offset(o, o + arm), s, StrokeCap.Round)
+                                    drawLine(c, Offset(w - arm, o), Offset(w, o), s, StrokeCap.Round)
+                                    drawLine(c, Offset(w, o), Offset(w, o + arm), s, StrokeCap.Round)
+                                    drawLine(c, Offset(o, h - arm), Offset(o, h), s, StrokeCap.Round)
+                                    drawLine(c, Offset(o, h), Offset(o + arm, h), s, StrokeCap.Round)
+                                    drawLine(c, Offset(w, h - arm), Offset(w, h), s, StrokeCap.Round)
+                                    drawLine(c, Offset(w - arm, h), Offset(w, h), s, StrokeCap.Round)
+                                }
+                            }
                         }
                         // Round-8 item 3: portrait home = spectrum above, the
                         // queue/playlists/folders pane ALWAYS visible in the
